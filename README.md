@@ -20,6 +20,8 @@ A first-person 3D ping pong game that runs in the browser. Play timed matches ag
 - `game.js`: the 3D room, controls and match view
 - `match.js`: match rules, ball physics and the bot
 - `sound.js`: ball sounds, made in code
+- `update.js`: reloads the home screen app when there is a new version
+- `release.sh`: run before each push to give the version a new number
 - `board.js`: the wall leaderboard. Live scores only work where the game is hosted on Claude
 
 There is no build step. Open `index.html`, or serve the folder with any web server.
