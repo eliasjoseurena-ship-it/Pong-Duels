@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ee2f39"/><stop offset="1" stop-color="#c40f18"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#43272b"/><stop offset="1" stop-color="#1d0a0d"/></linearGradient>
+<clipPath id="c"><circle cx="0" cy="-60" r="138"/></clipPath></defs>
+<rect width="512" height="512" fill="url(#b)"/>
+<path d="M256 0V512" stroke="#fff" stroke-opacity=".17" stroke-width="12"/>
+<g transform="translate(226 262) rotate(-38)">
+<g transform="translate(-14 16)" fill="#8c0910"><circle cx="0" cy="-60" r="146"/><rect x="-33" y="60" width="66" height="166" rx="18"/></g>
+<circle cx="0" cy="-60" r="146" fill="#fff"/>
+<circle cx="0" cy="-60" r="138" fill="#e0ab66"/>
+<path clip-path="url(#c)" d="M-150-210H150V22Q0 44-150 22Z" fill="url(#r)"/>
+<path d="M-27 66H27L33 212Q33 226 19 226H-19Q-33 226-33 212Z" fill="#e0ab66" stroke="#fff" stroke-width="8"/>
+<path d="M-9 62H9L11 222H-11Z" fill="#a81720"/>
+</g>
+<circle cx="386" cy="136" r="50" fill="#8c0910" transform="translate(-9 12)"/><circle cx="386" cy="136" r="50" fill="#fff"/>
+</svg>
