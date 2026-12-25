@@ -90,7 +90,8 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
     }
     // Table top
     if (ball.vy < 0 && oy >= T.h + R - .02 && ball.y < T.h + R && dx < T.w / 2 + R && dz < T.l / 2 + R) {
-      ball.y = T.h + R; ball.vy = Math.min(-ball.vy * .82, 2.9); on('bounce');
+      const hard = ball.vy < -.45;      // a ball settling on the table goes quiet
+      ball.y = T.h + R; ball.vy = Math.min(-ball.vy * .82, 2.9); if (hard) on('bounce');
       const side = ball.z > T.z ? 'you' : 'bot';
       if (rally && tossed) {            // first bounce of a serve, on the server's own side
         tossed = false;
