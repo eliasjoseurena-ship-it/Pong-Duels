@@ -4,11 +4,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch = matchMedia('(pointer: coarse)').matches;
 
 // Room size in metres. The far (TV) wall is at -Z, the player starts near +Z.
-const W = 5, L = 9, H = 2.6;
+const W = ROOM.w, L = ROOM.l, H = 2.6;
+const ONLINE_X = 1.7;                       // the second table. The Bot table is at TABLE.x
 const SOFFIT_W = 1.1, SOFFIT_H = 2.15;      // lowered ceiling along the left wall
 const EYE = 1.6, SPEED = 2.6, BODY = 0.28;
 
-const SPAWN = { x: 0.35, z: 4.12, yaw: 0, pitch: -0.2 };   // at your end of the table
+const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
@@ -76,8 +77,8 @@ function build() {
   const trim = std({ color: '#f1eee8', roughness: .55 });
   const carpet = std({
     color: '#a59f97', roughness: 1,
-    map: tex(512, 512, (x, w, h) => speckle(x, w, h, 165, 255, 2), 5, 9),
-    bumpMap: tex(256, 256, (x, w, h) => speckle(x, w, h, 0, 255, 2), 9, 16, false), bumpScale: 1.4
+    map: tex(512, 512, (x, w, h) => speckle(x, w, h, 165, 255, 2), 8, 9),
+    bumpMap: tex(256, 256, (x, w, h) => speckle(x, w, h, 0, 255, 2), 14, 16, false), bumpScale: 1.4
   });
   const T = .2;
   box(W + 2 * T, T, L + 2 * T, carpet, 0, -T / 2, 0, false);
@@ -104,8 +105,8 @@ function build() {
   };
   outlet(W / 2 - .006, -3.9, -Math.PI / 2); outlet(W / 2 - .006, -.6, -Math.PI / 2);
   outlet(-W / 2 + .006, -3.6, Math.PI / 2); outlet(-W / 2 + .006, 1.6, Math.PI / 2);
-  box(.32, .012, .16, trim, 1.95, H - .006, -2.3, false);
-  for (let i = 0; i < 6; i++) box(.27, .004, .009, dark, 1.95, H - .013, -2.36 + i * .024, false);
+  box(.32, .012, .16, trim, W / 2 - .55, H - .006, -2.3, false);
+  for (let i = 0; i < 6; i++) box(.27, .004, .009, dark, W / 2 - .55, H - .013, -2.36 + i * .024, false);
 
   /* ----- yellow lights ----- */
   const YEL = '#ffb84d';
@@ -128,11 +129,11 @@ function build() {
   const lit = new THREE.MeshBasicMaterial({ color: '#ffe0a0', toneMapped: false });
   scene.add(new THREE.HemisphereLight('#ffdcae', '#b98a5c', 1.25));
   // Pot lights in the same grid as the photo
-  for (const z of [-2.6, .2, 3]) for (const x of [-.6, 1.4]) {
+  for (const z of [-2.6, .2, 3]) for (const x of [-1.8, 1.9]) {
     const ring = add(new THREE.TorusGeometry(.085, .012, 10, 32), trim, x, H - .004, z, false); ring.rotation.x = Math.PI / 2;
     const disc = add(new THREE.CircleGeometry(.078, 32), lit, x, H - .006, z, false); disc.rotation.x = Math.PI / 2;
     glow(x, H - .05, z, .55, .5);
-    const s = new THREE.SpotLight(YEL, 13, 8, 1.22, .9, 1.7);
+    const s = new THREE.SpotLight(YEL, 17, 9, 1.26, .9, 1.6);
     s.position.set(x, H - .03, z); s.target.position.set(x, 0, z);
     if (z < 1) { s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = .1; s.shadow.bias = -.0006; s.shadow.normalBias = .02; s.shadow.radius = 5; }
     scene.add(s, s.target);
@@ -169,7 +170,7 @@ function build() {
     })
   });
   const black = std({ color: '#131212', roughness: .35 });
-  const back = -L / 2, tvX = .35, tvY = 1.38, tw = 1.9, th = tw * 9 / 16;
+  const back = -L / 2, tvX = COUCH_X, tvY = 1.38, tw = 1.9, th = tw * 9 / 16;
   const scr = document.createElement('canvas'); scr.width = 640; scr.height = 360;
   const tvTex = new THREE.CanvasTexture(scr); tvTex.colorSpace = THREE.SRGBColorSpace;
   box(tw + .05, th + .05, .05, black, tvX, tvY, back + .06);
@@ -252,7 +253,7 @@ function build() {
   pillow(tvX - .74, '#e0a23c', .35); pillow(tvX + .76, '#b8362a', -.35);
   solids.push([tvX - 1.24, tvX + 1.24, cz - .48, cz + .54]);
 
-  const lx = 2.12, lz = -.55;
+  const lx = COUCH_X + 1.62, lz = -.55;
   add(new THREE.CylinderGeometry(.14, .15, .025, 32), black, lx, .013, lz);
   add(new THREE.CylinderGeometry(.012, .012, 1.45, 12), black, lx, .74, lz);
   const shade = add(new THREE.CylinderGeometry(.13, .2, .26, 40, 1, true), new THREE.MeshBasicMaterial({ color: '#ffc66b', side: THREE.DoubleSide, toneMapped: false }), lx, 1.5, lz, false);
@@ -261,7 +262,7 @@ function build() {
   solids.push([lx - .15, lx + .15, lz - .15, lz + .15]);
 
   /* ----- ping pong table, real size: 2.74 x 1.525 m, 76 cm high ----- */
-  const TX = .35, TZ = 2.1, TL = 2.74, TW = 1.525, TH = .76;
+  const TZ = TABLE.z, TL = TABLE.l, TW = TABLE.w, TH = TABLE.h;
   const top = tex(763, 1370, (x, w, h) => {
     x.fillStyle = '#1550b4'; x.fillRect(0, 0, w, h);
     x.strokeStyle = '#fff'; x.lineWidth = 20; x.strokeRect(0, 0, w, h);
@@ -269,42 +270,50 @@ function build() {
   });
   const edge = std({ color: '#0e2f6b', roughness: .5 }), steel = std({ color: '#26282c', roughness: .4, metalness: .4 });
   const face = std({ map: top, roughness: .42 });
-  box(TW, .025, TL, [edge, edge, face, edge, edge, edge], TX, TH - .0125, TZ);
-  for (const s of [-1, 1]) {
-    box(.03, .05, TL - .16, steel, TX + s * (TW / 2 - .06), TH - .05, TZ);
-    box(TW - .12, .05, .03, steel, TX, TH - .05, TZ + s * (TL / 2 - .08));
-    box(TW - .3, .035, .035, steel, TX, .2, TZ + s * .95);
-    for (const k of [-1, 1]) {
-      box(.045, TH - .03, .045, steel, TX + k * (TW / 2 - .15), (TH - .03) / 2, TZ + s * .95);
-      box(.06, .03, .06, black, TX + k * (TW / 2 - .15), .015, TZ + s * .95);
-    }
-  }
-  // Net with its white top tape, clamped on both sides
   const NW = TW + .3, NH = .1525;
   const mesh = tex(64, 64, x => { x.clearRect(0, 0, 64, 64); x.strokeStyle = '#10151c'; x.lineWidth = 9; x.strokeRect(0, 0, 64, 64); }, NW / .018, NH / .018);
-  add(new THREE.PlaneGeometry(NW, NH), std({ map: mesh, transparent: true, side: THREE.DoubleSide, depthWrite: false }), TX, TH + NH / 2, TZ, false);
-  box(NW, .015, .008, trim, TX, TH + NH - .006, TZ);
-  for (const s of [-1, 1]) {
-    add(new THREE.CylinderGeometry(.01, .01, NH + .05, 12), steel, TX + s * NW / 2, TH + NH / 2 - .02, TZ);
-    box(.19, .025, .05, steel, TX + s * (TW / 2 + .07), TH - .04, TZ);
-  }
-  // Soft shade on the carpet below
   const shadeTex = tex(128, 192, (x, w, h) => { x.filter = 'blur(12px)'; x.fillStyle = '#1c0f04'; x.fillRect(26, 26, w - 52, h - 52); });
-  add(new THREE.PlaneGeometry(TW * 1.55, TL * 1.3), new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: .6, depthWrite: false }), TX, .006, TZ, false).rotation.x = -Math.PI / 2;
-  const table = [TX - TW / 2, TX + TW / 2, TZ - TL / 2, TZ + TL / 2];
-  solids.push(table);
-
-  /* ----- "Match" floating over the net, in the menu's lettering ----- */
-  const signTex = tex(1024, 384, () => {});
-  const letter = () => {
-    const x = signTex.image.getContext('2d'); x.clearRect(0, 0, 1024, 384);
-    x.font = '290px "Lilita One", "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#8c0910'; x.fillText('Match', 512, 214); x.fillStyle = '#fff'; x.fillText('Match', 512, 194);
-    signTex.needsUpdate = true;
+  const netMat = std({ map: mesh, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const underMat = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: .6, depthWrite: false });
+  const buildTable = TX => {
+    box(TW, .025, TL, [edge, edge, face, edge, edge, edge], TX, TH - .0125, TZ);
+    for (const s of [-1, 1]) {
+      box(.03, .05, TL - .16, steel, TX + s * (TW / 2 - .06), TH - .05, TZ);
+      box(TW - .12, .05, .03, steel, TX, TH - .05, TZ + s * (TL / 2 - .08));
+      box(TW - .3, .035, .035, steel, TX, .2, TZ + s * .95);
+      for (const k of [-1, 1]) {
+        box(.045, TH - .03, .045, steel, TX + k * (TW / 2 - .15), (TH - .03) / 2, TZ + s * .95);
+        box(.06, .03, .06, black, TX + k * (TW / 2 - .15), .015, TZ + s * .95);
+      }
+    }
+    // Net with its white top tape, clamped on both sides
+    add(new THREE.PlaneGeometry(NW, NH), netMat, TX, TH + NH / 2, TZ, false);
+    box(NW, .015, .008, trim, TX, TH + NH - .006, TZ);
+    for (const s of [-1, 1]) {
+      add(new THREE.CylinderGeometry(.01, .01, NH + .05, 12), steel, TX + s * NW / 2, TH + NH / 2 - .02, TZ);
+      box(.19, .025, .05, steel, TX + s * (TW / 2 + .07), TH - .04, TZ);
+    }
+    // Soft shade on the carpet below
+    add(new THREE.PlaneGeometry(TW * 1.55, TL * 1.3), underMat, TX, .006, TZ, false).rotation.x = -Math.PI / 2;
+    solids.push([TX - TW / 2, TX + TW / 2, TZ - TL / 2, TZ + TL / 2]);
   };
-  letter(); document.fonts?.load('290px "Lilita One"').then(letter, () => {});
-  const sign = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), TX, 1.86, TZ, false);
-  sign.receiveShadow = false; sign.renderOrder = 2;
+  buildTable(TABLE.x); buildTable(ONLINE_X);
+  const table = [TABLE.x - TW / 2, TABLE.x + TW / 2, TZ - TL / 2, TZ + TL / 2];   // only the Bot table starts matches
+
+  /* ----- names floating over the nets, in the menu's lettering ----- */
+  const makeSign = (word, x0) => {
+    const signTex = tex(1024, 384, () => {});
+    const letter = () => {
+      const x = signTex.image.getContext('2d'); x.clearRect(0, 0, 1024, 384);
+      x.font = '290px "Lilita One", "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#8c0910'; x.fillText(word, 512, 214, 1000); x.fillStyle = '#fff'; x.fillText(word, 512, 194, 1000);
+      signTex.needsUpdate = true;
+    };
+    letter(); document.fonts?.load('290px "Lilita One"').then(letter, () => {});
+    const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, TZ, false);
+    m.receiveShadow = false; m.renderOrder = 2; return m;
+  };
+  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X)];
 
   /* ----- match things, hidden until a match starts ----- */
   const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false }), 0, 1, 0, false);
@@ -328,7 +337,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, sign, table, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, table, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -521,9 +530,12 @@ function frame(now) {
   // Match button: on within 1 m of the table edge, off past 1.15 m so it doesn't flicker
   const [a, b, c, d] = world.table, gap = Math.hypot(me.x - Math.max(a, Math.min(b, me.x)), me.z - Math.max(c, Math.min(d, me.z)));
   const mb = $('match').classList; mb.toggle('near', !match && gap < (mb.contains('near') ? 1.15 : 1));
-  // The sign turns to face you and drifts gently up and down
-  const sg = world.sign; sg.rotation.y = Math.atan2(me.x - sg.position.x, me.z - sg.position.z);
-  if (!calm) sg.position.y = 1.86 + Math.sin(now / 900) * .025;
+  // The signs turn to face you and drift gently up and down
+  const eye = world.camera.position;
+  for (const sg of world.signs) {
+    sg.rotation.y = Math.atan2(eye.x - sg.position.x, eye.z - sg.position.z);
+    if (!calm) sg.position.y = 1.86 + Math.sin(now / 900 + sg.position.x) * .025;
+  }
   draw();
   requestAnimationFrame(frame);
 }
@@ -547,6 +559,9 @@ function startMatch(from) {
   match = createMatch({
     seconds: from ? from.left : mins * 60, level, you: from?.you, bot: from?.bot,
     on(type, who, why) {
+      const b = match?.ball;
+      if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
+        sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
       if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') swing = 1; else botSwing = 1; world.robot.face(level); }
       if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call("Bot's serve", 800); }
       if (type === 'point') {
@@ -561,7 +576,7 @@ function startMatch(from) {
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
   for (const o of [world.ball, world.dot, world.robot.root]) o.visible = true;
-  world.sign.visible = false;
+  for (const g of world.signs) g.visible = false;
   $('tip').textContent = touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power';
   $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000);
   call('Get ready', 1300);
@@ -569,7 +584,7 @@ function startMatch(from) {
 function endMatch() {
   match = null; document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
   for (const o of [world.ball, world.dot, world.robot.root]) o.visible = false;
-  world.sign.visible = true; keys.clear();
+  for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
   const { you, bot, mins, level } = match, won = you > bot, draw = you === bot;
@@ -627,6 +642,7 @@ function padMove(e) {
   Object.assign(pad, { x: e.clientX, y: e.clientY, t: e.timeStamp });
 }
 function padUp(e) {
+  sound.wake();   // phones pause sound after a call or an app switch
   if (e.pointerId !== pad.id) return;
   pad.id = null; if (pad.moved < 14 || pad.up > .8) match.serve();
 }
@@ -684,7 +700,7 @@ function start(fromClick) {
   $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 7000);
   requestAnimationFrame(frame);
 }
-$('play').addEventListener('click', () => start(true));
+$('play').addEventListener('click', () => { sound.wake(); start(true); });
 $('back').addEventListener('click', () => {
   if (match) { endMatch(); world.renderer.domElement.focus({ preventScroll: true }); return; }
   playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
@@ -708,8 +724,8 @@ function pick(row, i) {
 for (const row of ['time', 'level']) $(row).addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) pick(row, [...$(row).children].indexOf(b));
 });
-$('go').addEventListener('click', () => { opts.close(); startMatch(); });
-$('again').addEventListener('click', () => { $('over').close('again'); startMatch(); });
+$('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch(); });
+$('again').addEventListener('click', () => { sound.wake(); $('over').close('again'); startMatch(); });
 $('leave').addEventListener('click', () => $('over').close());
 $('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; world.renderer.domElement.focus({ preventScroll: true }); });
 showRecord();

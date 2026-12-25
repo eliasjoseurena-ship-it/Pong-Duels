@@ -1,6 +1,8 @@
 /* Match rules and ball physics. No drawing in here, so it can be tested on its own.
    You are at the +Z end of the table, the bot is at the -Z end. Metres and seconds. */
-const TABLE = { x: .35, z: 2.1, w: 1.525, l: 2.74, h: .76, net: .1525 };
+const ROOM = { w: 8, l: 9 };
+const COUCH_X = .1;
+const TABLE = { x: -1.5, z: 2.1, w: 1.525, l: 2.74, h: .76, net: .1525 };
 const LEVELS = [
   // speed: how fast it moves, react: delay before it reads your shot, noise: how badly it misjudges,
   // err: chance of a bad shot, t: flight time of its shots (lower is faster), wide: how far from centre it aims,
@@ -106,10 +108,11 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
         bounces ? point(last, 'win') : point(last === 'you' ? 'bot' : 'you', 'out');
     }
     // Room: carpet, side walls, end wall, back of the couch
-    if (ball.y < R) { ball.y = R; ball.vy *= -.55; ball.vx *= .8; ball.vz *= .8; }
-    if (Math.abs(ball.x) > 2.45) { ball.x = 2.45 * Math.sign(ball.x); ball.vx *= -.6; }
-    if (ball.z > 4.45) { ball.z = 4.45; ball.vz *= -.5; }
-    if (ball.z < -.08 && ball.y < .9) { ball.z = -.08; ball.vz *= -.3; }
+    if (ball.y < R) { if (ball.vy < -.7) on('floor'); ball.y = R; ball.vy *= -.55; ball.vx *= .8; ball.vz *= .8; }
+    const wx = ROOM.w / 2 - .05, wz = ROOM.l / 2 - .05;
+    if (Math.abs(ball.x) > wx) { ball.x = wx * Math.sign(ball.x); ball.vx *= -.6; }
+    if (Math.abs(ball.z) > wz) { ball.z = wz * Math.sign(ball.z); ball.vz *= -.5; }
+    if (ball.z < -.08 && ball.z > -.4 && ball.vz < 0 && ball.y < .9 && Math.abs(ball.x - COUCH_X) < 1.24) { ball.z = -.08; ball.vz *= -.3; }
   }
 
   function tick(dt) {
@@ -141,4 +144,4 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
   function step(dt) { over += dt; while (over >= STEP) { over -= STEP; tick(STEP); } }
   return m;
 }
-if (typeof module !== 'undefined') module.exports = { createMatch, LEVELS, TABLE };
+if (typeof module !== 'undefined') module.exports = { createMatch, LEVELS, TABLE, ROOM };
