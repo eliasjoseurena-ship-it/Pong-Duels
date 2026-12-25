@@ -298,7 +298,7 @@ function build() {
     solids.push([TX - TW / 2, TX + TW / 2, TZ - TL / 2, TZ + TL / 2]);
   };
   buildTable(TABLE.x); buildTable(ONLINE_X);
-  const table = [TABLE.x - TW / 2, TABLE.x + TW / 2, TZ - TL / 2, TZ + TL / 2];   // only the Bot table starts matches
+  const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
   const makeSign = (word, x0) => {
@@ -337,7 +337,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, table, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -527,9 +527,12 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
   if (match) duel(dt, now); else walk(dt);
   tickTV(dt);
-  // Match button: on within 1 m of the table edge, off past 1.15 m so it doesn't flicker
-  const [a, b, c, d] = world.table, gap = Math.hypot(me.x - Math.max(a, Math.min(b, me.x)), me.z - Math.max(c, Math.min(d, me.z)));
-  const mb = $('match').classList; mb.toggle('near', !match && gap < (mb.contains('near') ? 1.15 : 1));
+  // Table button: named after the table you're at. On within 1 m of its edge, off past 1.15 m so it doesn't flicker
+  const mb = $('match'), on = mb.classList.contains('near');
+  const [gap, name] = world.tables.map(({ name, area: [a, b, c, d] }) =>
+    [Math.hypot(me.x - Math.max(a, Math.min(b, me.x)), me.z - Math.max(c, Math.min(d, me.z))) - (on && mb.textContent === name ? .15 : 0), name]).sort((p, q) => p[0] - q[0])[0];
+  if (gap < 1 && mb.textContent !== name) mb.textContent = name;
+  mb.classList.toggle('near', !match && gap < 1);
   // The signs turn to face you and drift gently up and down
   const eye = world.camera.position;
   for (const sg of world.signs) {
@@ -709,6 +712,7 @@ $('back').addEventListener('click', () => {
 // Match options: opens over the game and holds you still. Start match begins the duel.
 const opts = $('options');
 $('match').addEventListener('click', () => {
+  if ($('match').textContent !== 'Bot') return;   // the Online table isn't hooked up yet
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
   document.exitPointerLock?.(); $('tip').classList.add('off'); opts.showModal();
 });
