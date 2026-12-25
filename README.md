@@ -1,0 +1,24 @@
+# Pong Duels
+
+A first-person 3D ping pong game that runs in the browser. Play timed matches against a robot in a cozy basement.
+
+**Play:** https://eliasjoseurena-ship-it.github.io/Pong-Duels/
+
+## Controls
+
+| | Phone (held sideways) | Computer |
+|---|---|---|
+| Walk | Drag on the left | WASD or arrow keys |
+| Look | Drag on the right | Mouse |
+| Move paddle in a match | Drag anywhere | Mouse, or A and D |
+| Serve | Tap | Click or Space |
+| Power shot | Swipe up as you hit | Flick up as you hit, or hold W |
+
+## Files
+
+- `index.html`: menus, scoreboard and styles
+- `game.js`: the 3D room, controls and match view
+- `match.js`: match rules, ball physics and the bot
+- `board.js`: the wall leaderboard. Live scores only work where the game is hosted on Claude
+
+There is no build step. Open `index.html`, or serve the folder with any web server.
