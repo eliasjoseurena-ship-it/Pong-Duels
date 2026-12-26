@@ -1,13 +1,18 @@
 /* Live leaderboard. One document per player at scores/<their id>: { pts, wins, draws, losses }.
    Names are never stored: they are looked up each time the board is drawn. */
 const WIN_POINTS = [1, 2, 3];              // Easy, Normal, Hard
-// The public link keeps its scores in a free Firebase project. The project and key are meant to be public: firestore.rules
-// is what protects the scores. on: false turns the leaderboard off.
-const CLOUD = { on: false, project: 'pong-duels', key: 'AIzaSyDo1c35mum2TTX_ekwdJPtKHaOpMbIYuxQ' };
+// The public link has no server of its own. Scores travel through free public message servers (MQTT), which remember the
+// last message of each player. Anyone can write to those servers, so every phone checks what it gets:
+// - each player's row is signed with a key that never leaves their phone, so nobody can change someone else's row
+// - phones remember the top rows and put them back if a server forgets or someone wipes them
+// - points must fit the wins, and the matches must fit in the time since that player started
+// A made-up score that passes those checks is still possible. Put its id in BANNED to take it off the wall.
+const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/';
+const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
 // Players pick from these words, so nobody can put a real name or a bad word on the wall
 const NAME_A = ['Turbo', 'Spicy', 'Sneaky', 'Mighty', 'Cosmic', 'Golden', 'Rapid', 'Lucky', 'Funky', 'Epic', 'Icy', 'Sleepy', 'Wild', 'Shadow', 'Neon', 'Thunder', 'Jumpy', 'Royal', 'Silent', 'Hyper', 'Crispy', 'Laser', 'Brave', 'Dizzy', 'Mega', 'Salty', 'Electric', 'Cheesy', 'Stormy', 'Ultra', 'Fuzzy', 'Magic', 'Swift', 'Grumpy', 'Super', 'Jolly', 'Atomic', 'Smooth', 'Chilly', 'Zesty'];
 const NAME_B = ['Taco', 'Panda', 'Ninja', 'Paddle', 'Shark', 'Waffle', 'Falcon', 'Robot', 'Tiger', 'Pickle', 'Wizard', 'Dragon', 'Penguin', 'Comet', 'Nacho', 'Viper', 'Yeti', 'Llama', 'Rocket', 'Donut', 'Wolf', 'Gecko', 'Pirate', 'Noodle', 'Eagle', 'Burrito', 'Cobra', 'Koala', 'Pretzel', 'Phoenix', 'Bean', 'Raptor', 'Muffin', 'Otter', 'Titan', 'Mango', 'Moose', 'Knight', 'Cookie', 'Lizard'];
-const board = window.claude?.use || !CLOUD.on ? (() => {
+const board = window.claude?.use ? (() => {
   const hosted = !!window.claude?.use;      // the shared scores only exist where Claude hosts the game
   let db = null, user = null, myId = null, rows = [], names = {}, state = 'wait', draw = () => {}, saving = Promise.resolve();
   const n = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
@@ -52,78 +57,107 @@ const board = window.claude?.use || !CLOUD.on ? (() => {
   }
   return { hosted, connect, add, onChange(f) { draw = f; f(view()); } };
 })() : (() => {
-  // One document per player at scores/<their id>: { pts, wins, draws, losses, a, b, n, at }. a, b, n: the name. at: last match
-  const API = `https://firestore.googleapis.com/v1/projects/${CLOUD.project}/databases/(default)/documents`, DOCS = API.split('/v1/')[1], KEY = 'pong-duels-player';
-  const pick = n => Math.floor(Math.random() * n);
-  let me = {}; try { me = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(me)); } catch {} };
-  const roll = () => { me.a = pick(NAME_A.length); me.b = pick(NAME_B.length); me.n = 1 + pick(99); keep(); };
+  const KEY = 'pong-duels-player', SEEN = 'pong-duels-wall', KEEP = 100, EC = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
+  const enc = new TextEncoder(), dec = new TextDecoder(), pick = n => Math.floor(Math.random() * n), get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const idOf = async pub => [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw(pub)))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+  // me: { a, b, n: name, key, pub, id, pts, wins, draws, losses, born, row }. Your own phone keeps your score
+  const me = { pts: 0, wins: 0, draws: 0, losses: 0, ...get(KEY) };
+  const roll = () => { me.a = pick(NAME_A.length); me.b = pick(NAME_B.length); me.n = 1 + pick(99); put(KEY, me); };
   if (!NAME_A[me.a] || !NAME_B[me.b] || !(me.n >= 1 && me.n <= 99)) roll();
-  const nameOf = d => NAME_A[d.a] && NAME_B[d.b] ? `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}` : 'Player';
-  let state = 'wait', top = [], mine = null, draw = () => {}, token = null, until = 0, saving = Promise.resolve(), asked = 0;
-  const view = () => ({ state, top: top.map((r, i) => ({ ...r, rank: i + 1, me: r.id === me.id, name: nameOf(r) })), mine });
-  const send = async (url, body, auth) => {
-    const r = await fetch(url, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { ...(body && { 'Content-Type': 'application/json' }), ...(auth && { Authorization: 'Bearer ' + auth }) } });
-    if (r.status === 404 && !body) return null;
-    if (!r.ok) throw new Error(r.status); return r.json();
-  };
-  const read = doc => { const o = { id: doc.name.split('/').pop() }; for (const k of ['pts', 'wins', 'draws', 'losses', 'a', 'b', 'n']) o[k] = Math.max(0, Number(doc.fields?.[k]?.integerValue) || 0); return o; };
+  const nameOf = d => `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}`;
+  const rows = new Map(), links = new Map();                 // rows: id -> { pts, ..., t, text }. links: server -> open socket
+  let draw = () => {}, state = 'wait', late = 0, started = false;
 
-  // Everyone gets an anonymous player id the first time they finish a match: no email, no sign-up
-  async function signIn() {
-    if (token && Date.now() < until) return token;
-    if (me.refresh) {
-      const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + CLOUD.key, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: me.refresh }) });
-      if (r.ok) { const d = await r.json(); me.id = d.user_id; me.refresh = d.refresh_token; keep(); until = Date.now() + (d.expires_in - 120) * 1000; return token = d.id_token; }
-      if (r.status !== 400) throw new Error(r.status);          // 400: that id is gone, so start a new one
-    }
-    const d = await send('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + CLOUD.key, { returnSecureToken: true });
-    me.id = d.localId; me.refresh = d.refreshToken; keep(); until = Date.now() + (d.expiresIn - 120) * 1000; return token = d.idToken;
+  // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature }
+  async function check(text, id) {
+    if (text.length > 600) return null;
+    const m = JSON.parse(text), d = m.d;
+    if (typeof m.k !== 'string' || typeof m.s !== 'string' || !Array.isArray(d) || d.length !== 9 || !d.every(v => Number.isSafeInteger(v) && v >= 0)) return null;
+    const [pts, wins, draws, losses, a, b, n, born, t] = d, now = Date.now();
+    if (!wins || pts < wins || pts > wins * 3 || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99 || born < OPENED || t < born || t > now + 6e5) return null;
+    if ((wins + draws + losses - 1) * 170000 > t - born || BANNED.includes(id) || await idOf(m.k) !== id) return null;    // the shortest match takes 3 minutes
+    const key = await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']);
+    if (!await crypto.subtle.verify(SIGN, key, raw(m.s), enc.encode(JSON.stringify(d)))) return null;
+    return { id, pts, wins, draws, losses, a, b, n, t, text };
   }
-  async function load() {
-    asked = Date.now();
-    try {
-      const from = [{ collectionId: 'scores' }], got = await send(API + ':runQuery', { structuredQuery: { from, orderBy: [{ field: { fieldPath: 'pts' }, direction: 'DESCENDING' }], where: { fieldFilter: { field: { fieldPath: 'pts' }, op: 'GREATER_THAN', value: { integerValue: 0 } } }, limit: 5 } });
-      top = got.filter(r => r.document).map(r => read(r.document)); mine = null;
-      if (me.id) try {
-        const at = top.findIndex(r => r.id === me.id);
-        if (at >= 0) mine = { ...top[at], rank: at + 1 };
-        else {
-          const d = await send(`${API}/scores/${me.id}`), row = d && read(d);
-          if (row?.pts) {
-            const c = await send(API + ':runAggregationQuery', { structuredAggregationQuery: { aggregations: [{ alias: 'ahead', count: {} }], structuredQuery: { from, where: { fieldFilter: { field: { fieldPath: 'pts' }, op: 'GREATER_THAN', value: { integerValue: row.pts } } }, limit: 500 } } });
-            mine = { ...row, rank: Math.max(6, 1 + Number(c[0].result.aggregateFields.ahead.integerValue)) };
-          }
-        }
-      } catch {}                                // the top 5 still shows without your own place
-      state = 'live';
-    } catch { if (state !== 'live') state = 'slow'; }
-    draw(view());
-  }
-  function connect() {
-    load();
-    setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - asked > 85000) load(); }, 10000);   // keeps well inside the free daily limit
-  }
-  const write = async (d, match) => {
-    const fields = {}; for (const k of ['pts', 'wins', 'draws', 'losses', 'a', 'b', 'n']) fields[k] = { integerValue: String(d[k]) };
-    const w = { update: { name: `${DOCS}/scores/${me.id}`, fields }, updateMask: { fieldPaths: Object.keys(fields) } };
-    if (match) w.updateTransforms = [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }];
-    await send(API + ':commit', { writes: [w] }, await signIn());
+  const sorted = () => [...rows.values()].sort((x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t);
+  const view = () => {
+    const all = sorted(), at = all.findIndex(r => r.id === me.id);
+    return { state: state === 'live' ? (links.size ? 'live' : all.length ? 'saved' : 'slow') : all.length ? 'saved' : state, top: all.slice(0, 5).map((r, i) => ({ ...r, rank: i + 1, me: i === at, name: nameOf(r) })), mine: at < 0 ? null : { ...all[at], rank: at + 1 } };
   };
+  const show = () => { clearTimeout(late); late = setTimeout(() => { put(SEEN, sorted().slice(0, KEEP).map(r => [r.id, r.text])); draw(view()); }, 250); };
+  async function take(id, text) {
+    const old = rows.get(id); if (old?.text === text) return;
+    const r = await check(text, id).catch(() => null), cur = rows.get(id);
+    if (r && (!cur || r.t > cur.t)) { rows.set(id, r); show(); }
+  }
+
+  /* ----- just enough MQTT 3.1.1 to listen and publish ----- */
+  const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const packet = (type, body) => { const len = []; let n = body.length; do { len.push((n & 127) | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return new Uint8Array([type, ...len, ...body]); };
+  const publish = (ws, id, text) => { if (ws.readyState === 1) ws.send(packet(0x31, [...str(ROOM_TOPIC + id), ...enc.encode(text)])); };   // 0x31: the server keeps the last one
+  function link(url, wait = 3000) {
+    let ws, buf = new Uint8Array(0), ping, got = new Map(), count = 0;
+    const again = () => { clearInterval(ping); if (links.get(url) === ws) { links.delete(url); show(); } setTimeout(() => { const go = () => link(url, Math.min(wait * 2, 60000)); if (document.visibilityState === 'visible') go(); else document.addEventListener('visibilitychange', go, { once: true }); }, wait); };
+    try { ws = new WebSocket(url, 'mqtt'); } catch { return; }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => ws.send(packet(0x10, [...str('MQTT'), 4, 2, 0, 60, ...str('pd' + crypto.getRandomValues(new Uint32Array(2)).join(''))]));
+    ws.onclose = again;
+    ws.onmessage = e => {
+      const more = new Uint8Array(e.data), all = new Uint8Array(buf.length + more.length); all.set(buf); all.set(more, buf.length); buf = all;
+      for (;;) {
+        let len = 0, i = 1, shift = 0, b;
+        do { if (i >= buf.length) return; b = buf[i++]; len += (b & 127) << shift; shift += 7; } while (b & 128 && shift < 28);
+        if (len > 200000) { ws.close(); return; }
+        if (buf.length < i + len) return;
+        const type = buf[0], body = buf.subarray(i, i + len); buf = buf.slice(i + len);
+        if (type === 0x20) {
+          if (body[1]) { ws.close(); return; }
+          ws.send(packet(0x82, [0, 1, ...str(ROOM_TOPIC + '+'), 0])); ping = setInterval(() => ws.readyState === 1 && ws.send(packet(0xC0, [])), 45000);
+        } else if (type === 0x90) {
+          wait = 3000; links.set(url, ws); state = 'live'; show();
+          // Give the server a moment to send what it has, then put back anything it's missing. Random waits, so phones don't all do it at once
+          setTimeout(() => {
+            if (me.row) if ((got.get(me.id) || '') !== me.row) publish(ws, me.id, me.row);
+            setTimeout(() => { for (const r of sorted().slice(0, 25)) if (got.get(r.id) !== r.text) publish(ws, r.id, r.text); }, 4000 + pick(20000));
+          }, 2500);
+        } else if (type >> 4 === 3 && count++ < 3000) {
+          const n = body[0] << 8 | body[1], topic = dec.decode(body.subarray(2, 2 + n)), text = dec.decode(body.subarray(2 + n + (type & 6 ? 2 : 0))), id = topic.slice(ROOM_TOPIC.length);
+          if (topic.startsWith(ROOM_TOPIC) && /^[0-9a-f]{24}$/.test(id)) { got.set(id, text); if (text) take(id, text); }
+        }
+      }
+    };
+  }
+
+  /* ----- your own row ----- */
+  async function sign() {
+    if (!me.key) {
+      const k = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']);
+      me.key = await crypto.subtle.exportKey('jwk', k.privateKey); me.pub = b64(await crypto.subtle.exportKey('raw', k.publicKey)); me.id = await idOf(me.pub);
+    }
+    if (!me.wins) { put(KEY, me); return; }                 // the wall is for people with a win
+    const d = [me.pts, me.wins, me.draws, me.losses, me.a, me.b, me.n, me.born, Date.now()], key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
+    me.row = JSON.stringify({ k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))) }); put(KEY, me);
+    await take(me.id, me.row); for (const ws of links.values()) publish(ws, me.id, me.row);
+  }
+  let saving = Promise.resolve(), timer;
   const queue = job => saving = saving.then(job, job);
+  // Saved on this phone first. If it's offline now, link() sends it next time
   const add = (result, level) => queue(async () => {
     try {
-      await signIn();
-      const old = await send(`${API}/scores/${me.id}`), d = { ...(old ? read(old) : { pts: 0, wins: 0, draws: 0, losses: 0 }), a: me.a, b: me.b, n: me.n };
-      d[{ w: 'wins', d: 'draws', l: 'losses' }[result]]++; if (result === 'w') d.pts += WIN_POINTS[level];
-      await write(d, true); load(); return true;
+      me.born ||= Date.now() - 180000; me[{ w: 'wins', d: 'draws', l: 'losses' }[result]]++; if (result === 'w') me.pts += WIN_POINTS[level];
+      await sign(); return true;
     } catch { return false; }
   });
-  let timer;
-  function rename() {
-    roll(); clearTimeout(timer);
-    timer = setTimeout(() => queue(async () => { try { if (!me.refresh) return; await signIn(); const old = await send(`${API}/scores/${me.id}`); if (old) { await write({ ...read(old), a: me.a, b: me.b, n: me.n }); load(); } } catch {} }), 1500);
-    return nameOf(me);
+  function rename() { roll(); clearTimeout(timer); timer = setTimeout(() => queue(() => sign().catch(() => {})), 1200); return nameOf(me); }
+  function connect() {
+    if (started) return; started = true;
+    for (const [id, text] of get(SEEN) || []) take(id, text);
+    if (me.row) take(me.id, me.row);
+    setTimeout(() => { if (state === 'wait') { state = 'slow'; show(); } }, 10000);
+    for (const url of SERVERS) link(url);
   }
   return { hosted: true, connect, add, rename, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();
