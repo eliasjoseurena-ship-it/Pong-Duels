@@ -172,6 +172,25 @@ const board = window.claude?.use ? (() => {
     } catch { return false; }
     await sign().catch(() => {}); return true;
   });
+  // In a room, each phone asks the other for its name with a random question (q). The owner's phone signs that question,
+  // so repeating something the owner said in another room doesn't work
+  const answer = q => enc.encode('pong-duels-hello:' + q);
+  async function hello(q) {
+    const m = { d: [me.a, me.b, me.n] };
+    if (me.own && typeof q === 'string' && q.length < 80) {
+      const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
+      Object.assign(m, { k: me.pub, o: me.own, s: b64(await crypto.subtle.sign(SIGN, key, answer(q))) });
+    }
+    return m;
+  }
+  // Reads a friend's answer: { name, own }, or null if it makes no sense
+  async function meet(m, q) {
+    const [a, b, n] = Array.isArray(m.d) ? m.d : [];
+    if (![a, b, n].every(Number.isSafeInteger) || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99) return null;
+    const proof = async () => await isOwner(m.o, await idOf(m.k)) && crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']), raw(m.s), answer(q));
+    const own = !!m.o && await proof().catch(() => false);
+    return { name: nameOf({ a, b, n, own }), own };
+  }
   function connect() {
     if (started) return; started = true;
     for (const [id, text] of get(SEEN) || []) take(id, text);
@@ -179,5 +198,5 @@ const board = window.claude?.use ? (() => {
     setTimeout(() => { if (state === 'wait') { state = 'slow'; show(); } }, 10000);
     for (const url of SERVERS) link(url);
   }
-  return { hosted: true, connect, add, rename, claim, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, connect, add, rename, claim, hello, meet, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

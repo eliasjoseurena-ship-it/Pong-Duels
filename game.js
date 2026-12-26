@@ -228,11 +228,6 @@ function build() {
     shown = v; const x = boardTex.image.getContext('2d'), title = '"Lilita One", "Arial Black", sans-serif', text = '800 46px Nunito, system-ui, sans-serif';
     const put = (t, px, py, font, col, al = 'left') => { x.font = font; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, py); };
     const fit = (t, max) => { if (x.measureText(t).width <= max) return t; while (t && x.measureText(t + '\u2026').width > max) t = t.slice(0, -1); return t + '\u2026'; };
-    // Blue check mark: only the owner's signed row gets it
-    const tick = (cx, cy) => {
-      x.fillStyle = '#2f9bff'; x.beginPath(); x.arc(cx, cy, 21, 0, 7); x.fill();
-      x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - 9, cy + 1); x.lineTo(cx - 2, cy + 8); x.lineTo(cx + 10, cy - 7); x.stroke();
-    };
     x.textBaseline = 'middle'; x.fillStyle = '#2a0f13'; x.fillRect(0, 0, 1150, 675);
     x.fillStyle = '#d9161f'; x.fillRect(0, 0, 1150, 130);
     put('Leaderboard', 44, 68, '82px ' + title, '#fff');
@@ -245,7 +240,7 @@ function build() {
         const y = 224 + i * 80;
         if (r.me) { x.fillStyle = '#6b1c22'; x.beginPath(); x.roundRect(22, y - 37, 1106, 74, 18); x.fill(); }
         put(r.rank, 72, y + 2, '56px ' + title, ['#ffd257', '#dfe3ea', '#e59a5b'][i] || '#cfa9a6', 'center');
-        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); if (r.own) tick(128 + x.measureText(r.name).width + 36, y); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
+        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); if (r.own) tick(x, 128 + x.measureText(r.name).width + 36, y); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
       });
       if (v.mine && v.mine.rank > 5) put(`You're #${v.mine.rank} with ${v.mine.pts}`, 575, 640, '800 34px Nunito, system-ui, sans-serif', '#ffd257', 'center');
     }
@@ -473,6 +468,36 @@ function makePaddle() {
   return g;
 }
 
+// Blue check mark: only the owner gets it
+function tick(x, cx, cy) {
+  x.fillStyle = '#2f9bff'; x.beginPath(); x.arc(cx, cy, 21, 0, 7); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - 9, cy + 1); x.lineTo(cx - 2, cy + 8); x.lineTo(cx + 10, cy - 7); x.stroke();
+}
+/* ---------- name tags ---------- */
+// Floats over a player's head and always faces whoever is looking. Hidden until it has a name
+const tags = [];
+function makeTag() {
+  const cv = document.createElement('canvas'); cv.width = 640; cv.height = 80;
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false;
+  const write = () => {
+    const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
+    const t = x.measureText(name).width, w = t + (own ? 54 : 0), left = 320 - w / 2;
+    x.fillStyle = 'rgba(32,11,14,.8)'; x.beginPath(); x.roundRect(left - 26, 4, w + 52, 72, 36); x.fill();
+    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40); map.needsUpdate = true;
+  };
+  document.fonts?.load('800 46px Nunito').then(() => name && write(), () => {});
+  const tag = {
+    sprite: s,
+    set(n, o = false) { s.visible = !!n; if (n && (n !== name || o !== own)) { name = n; own = o; write(); } },
+    // Grows a little with distance, so it can be read from across the room
+    size(d) { const k = Math.max(1, d / 2.4) * .16; s.scale.set(k * 8, k, 1); },
+    flip(on) { map.repeat.x = on ? -1 : 1; map.offset.x = on ? 1 : 0; }      // the mirror swaps left and right, so this keeps names readable in it
+  };
+  tag.size(0); tags.push(tag); return tag;
+}
+
 /* ---------- portrait ---------- */
 // Photographs a player once, w by h metres, and hands back the picture. Used while the room is being built
 function takePortrait(renderer, w, h) {
@@ -519,8 +544,9 @@ function makeMirror(x, y, z, w, h) {
       cam.projectionMatrix.makePerspective(ex - x - w / 2, ex - x + w / 2, y + h / 2 - ey, y - h / 2 - ey, d, d + 20);
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       const target = far ? small : sharp; mesh.material.map = target.texture;
+      for (const t of tags) t.flip(true);
       mesh.visible = false; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
-      renderer.setRenderTarget(null); mesh.visible = true;
+      renderer.setRenderTarget(null); mesh.visible = true; for (const t of tags) t.flip(false);
     }
   };
 }
@@ -622,10 +648,11 @@ function makePlayer(layer) {
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
   for (const g of [body, head, bat, ...arms.flatMap(a => [a.shoulder, a.elbow]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])]) fuse(g);
   for (const g of [cut, tufts, long, curls, sweat, cap1]) fuse(g);
+  const tag = makeTag(); root.add(tag.sprite);
   root.traverse(o => o.layers.set(layer));
   const was = { x: 0, z: 0, yaw: 0, t: 0 }, go = { f: 0, s: 0, m: 0, r: 0, p: 0 }; let busy = false;
   return {
-    root,
+    root, tag,
     // s: the picks from STYLE. plain: shirt color for someone who hasn't picked one
     wear(s, plain) {
       const top = s.shirt === null ? plain : COLORS[s.shirt][0];
@@ -805,6 +832,7 @@ function draw() {
     camera.layers.enable(2); world.signs[2].visible = false; renderer.clear(); renderer.render(scene, camera); world.signs[2].visible = true;
     return;
   }
+  if (world.friend.root.visible) world.friend.tag.size(camera.position.distanceTo(world.friend.root.position));
   if (camera.view?.enabled) { camera.clearViewOffset(); if (!match) walk(0); }
   if (!match) {
     player.pose(me.x, me.z, me.yaw, me.pitch);
@@ -821,7 +849,7 @@ function draw() {
 }
 /* ---------- a friend in your basement ---------- */
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE } };
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', own: false, q: '', asked: null };      // q: what we asked them, asked: what they asked us
 function movePal(dt) {
   const f = world.friend;
   if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
@@ -848,6 +876,8 @@ function dress() {
   const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
   world.friend.wear(pal.style, guest ? RED : BLUE);
+  if (board.name) world.player.tag.set(board.name(), board.owner());
+  world.friend.tag.set(pal.name, pal.own);
 }
 function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
 // Puts both of you in a match. ask: you pressed it, so tell the other phone
@@ -860,11 +890,13 @@ function startDuo(ask) {
   startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
 }
 online.onIn = host => {
-  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE } });
-  dress(); online.send({ t: 'style', style });
+  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', own: false, q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null });
+  dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
   lobby(true);
   call(host ? 'Your friend is here!' : "You're in!", 2200);
 };
+// Tells your friend your name, once they've asked and again when you change it
+function sayName() { const q = pal.asked; if (pal.on && q !== null && board.hello) board.hello(q).then(m => { if (pal.asked === q) online.send({ t: 'name', ...m }); }, () => {}); }
 online.onOut = left => {
   pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; dress(); }
   lobby(false);
@@ -877,6 +909,8 @@ online.onData = m => {
   if (!m || !pal.on) return;
   if (m.t === 'start') { if (!(match?.remote && match.phase === 'ready')) startDuo(false); return; }      // both pressed Play at once: one match is enough
   if (m.t === 'style') { pal.style = tidyStyle(m.style); dress(); return; }
+  if (m.t === 'who') { pal.asked = m.q; sayName(); return; }
+  if (m.t === 'name') { const q = pal.q; board.meet?.(m, q).then(r => { if (r && pal.on && pal.q === q) { Object.assign(pal, r); dress(); } }, () => {}); return; }
   if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
   if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call('Your friend quit the match', 2200); } return; }
   const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
@@ -1174,9 +1208,9 @@ $('hasCode').addEventListener('click', () => { $('reroll').hidden = $('hasCode')
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
   $('codeSays').textContent = 'Checking...';
-  if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); } else $('codeSays').textContent = "That code didn't work";
+  if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); dress(); sayName(); } else $('codeSays').textContent = "That code didn't work";
 });
-$('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); });
+$('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); dress(); sayName(); });
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
 for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
