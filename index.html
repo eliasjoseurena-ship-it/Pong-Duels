@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-175452">
+<meta name="version" content="20261226-181232">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -42,6 +42,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #match{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 22px);height:64px;padding:0 28px;font-size:30px;border-radius:16px;box-shadow:0 6px 0 var(--deep);pointer-events:auto;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s,transform .08s,box-shadow .08s}
 .playing #match.near{opacity:1;visibility:visible}
 #match:active{box-shadow:0 1px 0 var(--deep)}
+#talk{position:absolute;top:calc(var(--t) + 12px);left:calc(var(--l) + 116px);display:none;gap:10px}.withFriend #talk{display:flex}
+#talk button{position:relative;width:48px;height:44px;padding:0;display:grid;place-items:center;border-radius:12px;box-shadow:0 4px 0 var(--deep);pointer-events:auto}
+#talk svg{width:26px;height:26px}#talk .no{display:none}#mic[aria-pressed=false] .no,#hush[aria-pressed=true] .no{display:block}#hush[aria-pressed=true] .yes{display:none}
+#mic[aria-pressed=true]{background:#1f9d55;color:#fff;box-shadow:0 4px 0 #0f5c30}#mic.talk{outline:4px solid #5be37d;outline-offset:2px}
+.pc #talk button::after{position:absolute;right:-7px;bottom:-9px;padding:3px 6px;border-radius:6px;background:#35161a;color:#fff;font-size:13px;line-height:1}.pc #mic::after{content:"M"}.pc #hush::after{content:"N"}
 #tip{position:absolute;left:50%;bottom:calc(var(--b) + 20px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px - var(--l) - var(--r));margin:0;padding:10px 18px;border-radius:12px;background:#1d120ccc;font:600 16px/1.4 system-ui,sans-serif;text-align:center;transition:opacity .6s}
 #tip.off{opacity:0}
 #stick{position:absolute;width:110px;height:110px;margin:-55px;border:3px solid #fff9;border-radius:50%;display:none}
@@ -108,7 +113,8 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .flick input:checked{background:#ee3b45}.flick input:checked::after{transform:translateX(24px)}
 #settings input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #s-reset,#s-reset:hover,#s-reset:active{min-height:44px;border-radius:22px;padding:0 20px;background:#200b0e;color:#fff;font-size:16px}
-@media(max-height:560px) and (min-width:560px){#knobs{grid-template-columns:1fr 1fr;gap:26px}#knobs section{gap:6px}main{gap:20px}#start{gap:16px}#gear{font-size:19px;min-height:44px}}
+@media(min-width:560px){#settings{max-width:680px}#knobs{grid-template-columns:1fr 1fr;gap:26px}}
+@media(max-height:560px) and (min-width:560px){#knobs{margin-top:8px}#knobs section{gap:3px}#knobs input[type=range]{height:30px}#settings .row label,#settings .row span{line-height:1.15}main{gap:20px}#start{gap:16px}#gear{font-size:19px;min-height:44px}}
 /* On a computer the button shows its key */
 .pc #match::before{content:"E";display:inline-block;margin-right:14px;padding:5px 12px 6px;border-radius:9px;background:var(--red);color:#fff;font-size:24px;line-height:1}
 /* During a match */
@@ -149,6 +155,11 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </main>
 <div id="hud">
   <button id="back" type="button">Menu</button>
+  <!-- Voice chat, only while a friend is in the room. The microphone starts off -->
+  <div id="talk">
+    <button id="mic" type="button" aria-pressed="false" aria-label="Turn your microphone on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path class="no" d="M4 3l16 18" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button>
+    <button id="hush" type="button" aria-pressed="false" aria-label="Mute your friend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path class="yes" d="M16 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  </div>
   <!-- Shows when you are close to a table, with its name. Bot opens the match options, Online opens the rooms panel -->
   <button id="match" type="button" aria-keyshortcuts="E">Bot</button>
   <!-- Your level, from all your wins. Hidden during a match, where the score goes -->
@@ -169,6 +180,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <div id="knobs">
     <section>
       <div><div class="row"><label for="s-volume">Sound</label><span id="v-volume"></span></div><input id="s-volume" type="range" min="0" max="1" step="0.05"></div>
+      <div><div class="row"><label for="s-voice">Voice chat</label><span id="v-voice"></span></div><input id="s-voice" type="range" min="0" max="1" step="0.05"></div>
       <div><div class="row"><label for="s-look">Look speed</label><span id="v-look"></span></div><input id="s-look" type="range" min="0.4" max="2.5" step="0.1"></div>
       <div><div class="row"><label for="s-paddle">Paddle speed</label><span id="v-paddle"></span></div><input id="s-paddle" type="range" min="0.5" max="2" step="0.1"></div>
       <div><div class="row"><label for="s-fov">Field of view</label><span id="v-fov"></span></div><input id="s-fov" type="range" min="50" max="90" step="1"></div>
@@ -232,7 +244,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   </div>
   <div data-step="in" hidden>
     <h3>You're in the same basement!</h3>
-    <p><span id="inText"></span> Go to the table marked Play to start a match.</p>
+    <p><span id="inText"></span> Go to the table marked Play to start a match. Tap the mic at the top to talk.</p>
     <button class="alt home" type="button">Leave room</button>
   </div>
   <div data-step="none" hidden><p>Online rooms only work on the game's own link, not in this version.</p></div>
@@ -258,12 +270,13 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-175452"></script>
-<script src="names.js?v=20261226-175452"></script>
-<script src="board.js?v=20261226-175452"></script>
-<script src="sound.js?v=20261226-175452"></script>
-<script src="online.js?v=20261226-175452"></script>
-<script src="game.js?v=20261226-175452"></script>
-<script src="update.js?v=20261226-175452"></script>
+<script src="match.js?v=20261226-181232"></script>
+<script src="names.js?v=20261226-181232"></script>
+<script src="board.js?v=20261226-181232"></script>
+<script src="sound.js?v=20261226-181232"></script>
+<script src="online.js?v=20261226-181232"></script>
+<script src="voice.js?v=20261226-181232"></script>
+<script src="game.js?v=20261226-181232"></script>
+<script src="update.js?v=20261226-181232"></script>
 </body>
 </html>

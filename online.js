@@ -31,6 +31,7 @@ window.pongOnline = online;
   });
 
   online.send = m => { if (live && link?.open) link.send(m); };
+  online.pc = () => link?.peerConnection || null;       // voice.js adds sound to it
   online.busy = () => !!(room || link);   // update.js waits for this before reloading
   const out = left => { if (live) { live = false; online.onOut(left); } };
 

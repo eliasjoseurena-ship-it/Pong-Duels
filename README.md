@@ -23,6 +23,7 @@ A first-person 3D ping pong game that runs in the browser. Play first to 5, 10 o
 - `sound.js`: ball sounds, made in code
 - `update.js`: reloads the home screen app when there is a new version
 - `release.sh`: run before each push to give the version a new number
+- `voice.js`: voice chat inside a room, straight between the two phones
 - `names.js`: the filter for names people type
 - `board.js`: the wall leaderboard. Signed scores shared through free public MQTT servers; `BANNED` takes a cheater off the wall
 

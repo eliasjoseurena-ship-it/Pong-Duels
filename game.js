@@ -10,8 +10,8 @@ const SOFFIT_W = 1.1, SOFFIT_H = 2.15;      // lowered ceiling along the left wa
 const EYE = 1.6, SPEED = 2.6, BODY = 0.28;
 
 // Settings from the main menu, kept on this device. look, paddle: 1 is normal speed. graphics: 0 auto, 1 sharp, 2 fast
-const NORMAL = { volume: 1, look: 1, paddle: 1, fov: 62, graphics: 0, bob: !calm, invert: false, names: true };
-const RANGES = { volume: [0, 1], look: [.4, 2.5], paddle: [.5, 2], fov: [50, 90], graphics: [0, 2] }, SET_KEY = 'pong-duels-settings';
+const NORMAL = { volume: 1, voice: 1, look: 1, paddle: 1, fov: 62, graphics: 0, bob: !calm, invert: false, names: true };
+const RANGES = { volume: [0, 1], voice: [0, 1], look: [.4, 2.5], paddle: [.5, 2], fov: [50, 90], graphics: [0, 2] }, SET_KEY = 'pong-duels-settings';
 const set = { ...NORMAL };
 try {
   const s = JSON.parse(localStorage.getItem(SET_KEY)) || {};
@@ -492,18 +492,23 @@ function makeTag() {
   const cv = document.createElement('canvas'); cv.width = 640; cv.height = 80;
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
-  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false;
+  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false, mic = 0;      // mic: 1 on, 2 talking
   const write = () => {
     const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
     const wide = x.measureText(name).width; if (wide > 520) x.font = `800 ${46 * 520 / wide | 0}px Nunito, system-ui, sans-serif`;
-    const t = x.measureText(name).width, w = t + (own ? 54 : 0), left = 320 - w / 2;
+    const t = x.measureText(name).width, w = t + (own ? 54 : 0) + (mic ? 44 : 0), left = 320 - w / 2;
     x.fillStyle = 'rgba(32,11,14,.8)'; x.beginPath(); x.roundRect(left - 26, 4, w + 52, 72, 36); x.fill();
-    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40); map.needsUpdate = true;
+    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40);
+    if (mic) {
+      const c = left + w - 14; x.fillStyle = x.strokeStyle = mic > 1 ? '#5be37d' : '#cfa9a6'; x.lineWidth = 5; x.lineCap = 'round';
+      x.beginPath(); x.roundRect(c - 8, 16, 16, 28, 8); x.fill(); x.beginPath(); x.arc(c, 36, 15, 0, Math.PI); x.moveTo(c, 51); x.lineTo(c, 60); x.stroke();
+    }
+    map.needsUpdate = true;
   };
   document.fonts?.load('800 46px Nunito').then(() => name && write(), () => {});
   const tag = {
     sprite: s,
-    set(n, o = false) { s.visible = !!n; if (n && (n !== name || o !== own)) { name = n; own = o; write(); } },
+    set(n, o = false, m = 0) { s.visible = !!n; if (n && (n !== name || o !== own || m !== mic)) { name = n; own = o; mic = m; write(); } },
     // Grows a little with distance, so it can be read from across the room
     size(d) { const k = Math.max(1, d / 2.4) * .16; s.scale.set(k * 8, k, 1); },
     flip(on) { map.repeat.x = on ? -1 : 1; map.offset.x = on ? 1 : 0; }      // the mirror swaps left and right, so this keeps names readable in it
@@ -899,8 +904,13 @@ function dress() {
   const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
   world.friend.wear(pal.style, guest ? RED : BLUE);
-  if (board.name) world.player.tag.set(set.names && board.name(), board.owner());
-  world.friend.tag.set(set.names && pal.name, pal.own);
+  nameTags();
+}
+function nameTags() {
+  if (!world) return;
+  const v = voice.now(), level = (on, talk) => on ? talk ? 2 : 1 : 0;
+  if (board.name) world.player.tag.set(set.names && board.name(), board.owner(), level(v.mic, v.talking));
+  world.friend.tag.set(set.names && pal.name, pal.own, level(v.them.mic, v.them.talk));
 }
 function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
 // Puts both of you in a match. ask: you pressed it, so tell the other phone
@@ -915,14 +925,14 @@ function startDuo(ask) {
 online.onIn = host => {
   Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', own: false, q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null });
   dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
-  lobby(true);
+  lobby(true); voice.start(host);
   call(host ? 'Your friend is here!' : "You're in!", 2200);
 };
 // Tells your friend your name, once they've asked and again when you change it
 function sayName() { const q = pal.asked; if (pal.on && q !== null && board.hello) board.hello(q).then(m => { if (pal.asked === q) online.send({ t: 'name', ...m }); }, () => {}); }
 online.onOut = left => {
   pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; dress(); }
-  lobby(false);
+  lobby(false); voice.stop();
   if (match?.remote) {
     if (match.phase === 'over') $('again').hidden = true; else endMatch();
   }
@@ -932,6 +942,7 @@ online.onData = m => {
   if (!m || !pal.on) return;
   if (m.t === 'start') { if (!(match?.remote && match.phase === 'ready')) startDuo(false); return; }      // both pressed Play at once: one match is enough
   if (m.t === 'style') { pal.style = tidyStyle(m.style); dress(); return; }
+  if (m.t === 'voice') { voice.take(m); return; }
   if (m.t === 'who') { pal.asked = m.q; sayName(); return; }
   if (m.t === 'name') { const q = pal.q; board.meet?.(m, q).then(r => { if (r && pal.on && pal.q === q) { Object.assign(pal, r); dress(); } }, () => {}); return; }
   if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
@@ -1160,6 +1171,11 @@ function controls(cv) {
     if (e.code !== 'KeyE' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || match || document.querySelector('dialog[open]') || !$('match').classList.contains('near')) return;
     e.preventDefault(); $('match').click();
   });
+  // M: your mic. N: mute your friend
+  addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || !pal.on || document.querySelector('dialog[open]')) return;
+    if (e.code === 'KeyM') $('mic').click(); else if (e.code === 'KeyN') $('hush').click();
+  });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   return lock;
@@ -1189,7 +1205,7 @@ function start(fromClick) {
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
 $('back').addEventListener('click', () => {
   if (match) { endMatch(); resume(); return; }
-  playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
+  voice.off(); playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
 });
 
 // Match options: opens over the game and holds you still. Start match begins the duel.
@@ -1261,7 +1277,7 @@ $('dress').addEventListener('close', () => document.body.classList.remove('dress
 for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', resume);
 
 /* ---------- settings, from the main menu ---------- */
-const SLIDERS = { volume: v => v ? Math.round(v * 100) + '%' : 'Off', look: v => Math.round(v * 100) + '%', paddle: v => Math.round(v * 100) + '%', fov: v => v + '\u00b0' };
+const SLIDERS = { volume: v => v ? Math.round(v * 100) + '%' : 'Off', voice: v => v ? Math.round(v * 100) + '%' : 'Off', look: v => Math.round(v * 100) + '%', paddle: v => Math.round(v * 100) + '%', fov: v => v + '\u00b0' };
 function sharpness() {
   if (!world) return;
   const d = devicePixelRatio; Object.assign(pace, { n: 0, sum: 0, before: 0, ratio: 0, done: set.graphics !== 0 });
@@ -1273,7 +1289,7 @@ function showSettings() {
   [...$('s-graphics').children].forEach((b, i) => b.setAttribute('aria-pressed', i === set.graphics));
 }
 function change(o) {
-  const g = set.graphics; Object.assign(set, o); showSettings(); sound.volume(set.volume); dress(); if (set.graphics !== g) sharpness();
+  const g = set.graphics; Object.assign(set, o); showSettings(); sound.volume(set.volume); voice.volume(set.voice); dress(); if (set.graphics !== g) sharpness();
   try { localStorage.setItem(SET_KEY, JSON.stringify(set)); } catch {}
 }
 for (const k in SLIDERS) $('s-' + k).addEventListener('input', e => change({ [k]: +e.target.value }));
@@ -1283,7 +1299,23 @@ $('s-graphics').addEventListener('click', e => { const b = e.target.closest('but
 $('s-reset').addEventListener('click', () => change(NORMAL));
 $('gear').addEventListener('click', () => { sound.wake(); showSettings(); $('settings').showModal(); });
 $('setShut').addEventListener('click', () => $('settings').close());
-sound.volume(set.volume);
+sound.volume(set.volume); voice.volume(set.voice);
+
+/* ---------- voice chat: a mic button and a mute button while a friend is here ---------- */
+let asked = false;
+voice.onChange = () => {
+  const v = voice.now(), b = $('mic'), h = $('hush');
+  document.body.classList.toggle('withFriend', pal.on && voice.supported);
+  b.setAttribute('aria-pressed', v.mic); b.classList.toggle('talk', v.talking); b.setAttribute('aria-label', v.mic ? 'Turn your microphone off' : 'Turn your microphone on');
+  h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', v.muted ? 'Unmute your friend' : 'Mute your friend');
+  nameTags();
+};
+voice.onNote = text => { $('tip').textContent = text; $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000); };
+$('mic').addEventListener('click', async () => {
+  sound.wake(); const first = !asked && !touch && !voice.now().mic; if (first) document.exitPointerLock?.();      // the browser's question needs the mouse
+  await voice.toggle(); asked ||= voice.now().mic; sound.wake(); if (first) resume(); else world.renderer.domElement.focus({ preventScroll: true });
+});
+$('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElement.focus({ preventScroll: true }); });
 
 board.connect();
 
