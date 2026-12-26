@@ -51,7 +51,8 @@ function build() {
   const camera = new THREE.PerspectiveCamera(62, 1, .05, 40);
   camera.rotation.order = 'YXZ';
 
-  const std = o => new THREE.MeshStandardMaterial({ roughness: .9, ...o });
+  // Matte things (walls, carpet, cloth) use the cheaper material: with this many lights it saves a lot
+  const std = ({ roughness = .9, ...o }) => roughness >= .9 && !o.metalness ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial({ roughness, ...o });
   const add = (geo, mat, x, y, z, shadow = true) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
     m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
@@ -115,16 +116,27 @@ function build() {
     g.addColorStop(0, 'rgba(255,205,110,.95)'); g.addColorStop(.25, 'rgba(255,170,60,.35)'); g.addColorStop(1, 'rgba(255,150,40,0)');
     x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   });
-  // Depth is tested a little nearer the camera, so walls and ceiling don't slice the glow
-  const nearer = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>',
-      'vec4 nearPos = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + .7, -.06), 1.);\n gl_Position.z = nearPos.z / nearPos.w * gl_Position.w;\n#include <logdepthbuf_vertex>');
-  };
-  const glow = (x, y, z, size, o = .6) => {
-    const m = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: o });
-    m.onBeforeCompile = nearer;
-    const s = new THREE.Sprite(m);
-    s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s);
+  // Every glow is collected here and drawn in one go at the end of build()
+  const glows = [];
+  const glow = (x, y, z, size, o = .6) => glows.push([x, y, z, size, o]);
+  const drawGlows = () => {
+    const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
+    g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; g.instanceCount = glows.length;
+    g.setAttribute('spot', new THREE.InstancedBufferAttribute(new Float32Array(glows.flatMap(v => v.slice(0, 4))), 4));
+    g.setAttribute('glowing', new THREE.InstancedBufferAttribute(new Float32Array(glows.map(v => v[4])), 1));
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { map: { value: glowTex } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      // Depth is tested a little nearer the camera, so walls and ceiling don't slice the glow
+      vertexShader: `attribute vec4 spot; attribute float glowing; varying vec2 vUv; varying float vA;
+        void main() { vUv = uv; vA = glowing; vec4 p = viewMatrix * vec4(spot.xyz, 1.); p.xy += position.xy * spot.w;
+          gl_Position = projectionMatrix * p; vec4 n = projectionMatrix * vec4(p.xy, min(p.z + .7, -.06), 1.); gl_Position.z = n.z / n.w * gl_Position.w; }`,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vA;
+        void main() { gl_FragColor = texture2D(map, vUv); gl_FragColor.a *= vA;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    }));
+    m.frustumCulled = false; scene.add(m);
   };
   const lit = new THREE.MeshBasicMaterial({ color: '#ffe0a0', toneMapped: false });
   scene.add(new THREE.HemisphereLight('#ffdcae', '#b98a5c', 1.25));
@@ -335,6 +347,7 @@ function build() {
   scene.traverse(o => { if (o.isLight) o.layers.enable(1); });
   renderer.autoClear = false;
 
+  drawGlows();
   renderer.shadowMap.needsUpdate = true;
   const resize = () => {
     const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight;
@@ -402,19 +415,22 @@ function makePaddle() {
 // Draws the room as seen from your eye's reflection behind the wall, looking out through the glass.
 // The glass itself is the near plane, so nothing behind it can get in the way.
 function makeMirror(x, y, z, w, h) {
-  const target = new THREE.WebGLRenderTarget(640, 1088, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(448, 760, { type: THREE.HalfFloatType });
   target.texture.wrapS = THREE.RepeatWrapping; target.texture.repeat.x = -1; target.texture.offset.x = 1;   // left and right swap
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, color: '#eef1f0' }));
   mesh.position.set(x, y, z);
   const cam = new THREE.PerspectiveCamera(); cam.rotation.y = Math.PI; cam.layers.enable(2);
-  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); let n = 0;
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); let n = 0, seen = '';
   return {
     mesh,
     update(renderer, scene, eye, force) {
       eye.updateMatrixWorld();
       const d = eye.position.z - z;
       if (d < .05 || !fr.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)).intersectsObject(mesh)) return;
-      if (!force && d > 4 && n++ % 2) return;            // far away, every other frame is plenty
+      // Redraw only when you have moved, every other frame, and not at all from across the room
+      const now = [eye.position.x, eye.position.y, d, eye.rotation.y, eye.rotation.x].map(v => v.toFixed(3)).join();
+      if (!force && seen && (n++ % 2 || now === seen || d > 5.5)) return;
+      seen = now;
       const ex = eye.position.x, ey = eye.position.y;
       cam.position.set(ex, ey, z - d); cam.updateMatrixWorld();
       cam.projectionMatrix.makePerspective(ex - x - w / 2, ex - x + w / 2, y + h / 2 - ey, y - h / 2 - ey, d, d + 20);
@@ -556,7 +572,7 @@ function tickTV(dt) {
     if (tv.x < 0) tv.b = (tv.b + 1) % 10; else tv.a = (tv.a + 1) % 10;
     Object.assign(tv, { x: 320, y: 180, vx: tv.x < 0 ? 210 : -210, vy: (Math.random() - .5) * 240 });
   }
-  if ((tv.t += dt) < 1 / 30) return;
+  if ((tv.t += dt) < 1 / 24) return;
   tv.t = 0;
   const x = world.scr;
   x.fillStyle = '#b3141c'; x.fillRect(0, 0, 640, 360);
@@ -615,8 +631,21 @@ function draw() {
   camera.layers.set(1); renderer.render(scene, camera);
 }
 let last = 0;
+// If the phone can't keep up, draw slightly less sharp. If that doesn't help (a phone in Low Power Mode
+// is held to 30 frames a second whatever we do), put the sharpness back and stop trying.
+const pace = { n: 0, sum: 0, before: 0, ratio: 0, done: false };
+function keepPace(ms) {
+  if (pace.done || ms > 250) return;
+  pace.sum += ms; if (++pace.n < 45) return;
+  const avg = pace.sum / pace.n, r = world.renderer; pace.n = pace.sum = 0;
+  if (pace.before && avg > pace.before * .93) { r.setPixelRatio(pace.ratio); pace.done = true; return; }
+  const now = r.getPixelRatio();
+  if (avg < 19 || now <= .9) { pace.before = 0; return; }
+  pace.before = avg; pace.ratio = now; r.setPixelRatio(Math.max(.9, now * .82));
+}
 function frame(now) {
   if (!playing) return;
+  if (last) keepPace(now - last);
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
   if (match) duel(dt, now); else walk(dt);
   tickTV(dt);
