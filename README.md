@@ -29,4 +29,6 @@ A first-person 3D ping pong game that runs in the browser. Play first to 5, 10 o
 - `names.js`: the filter for names people type
 - `board.js`: the wall leaderboard. Signed scores shared through free public MQTT servers; `BANNED` takes a cheater off the wall, `BAN_NAMES` bans a player from the whole game, and the owner's phone signs that ban
 
+- `after-hours/`: a separate game, After Hours. `rain.js` draws the rainy main menu, `game.js` is the 3D lobby
+
 There is no build step. Open `index.html`, or serve the folder with any web server.
