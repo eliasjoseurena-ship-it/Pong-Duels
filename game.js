@@ -24,7 +24,7 @@ const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
 const solids = [];
-const SHOP_Z = -.95;                        // the paddle board, next to the rack
+const SHOP_Z = -2.75, SHOP_Y = 1.32;        // the paddle board, on the left wall between the leaderboard and the portrait
 const RACK_Z = -2.85;                       // the clothes rack on the right wall
 const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
 const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
@@ -320,7 +320,7 @@ function build() {
 
   /* ----- the board of paddles next to the rack ----- */
   const shopTex = tex(1024, 800, () => {}); shopTex.wrapS = shopTex.wrapT = THREE.ClampToEdgeWrapping;
-  const SPOT = i => [SHOP_Z + (i % 3 - 1) * .48, 1.775 - (i / 3 | 0) * .552];
+  const SPOT = i => [SHOP_Z - (i % 3 - 1) * .48, SHOP_Y + .275 - (i / 3 | 0) * .552];
   const drawShelf = () => {
     const x = shopTex.image.getContext('2d'); x.fillStyle = '#35161a'; x.fillRect(0, 0, 1024, 800); x.textAlign = 'center';
     PADDLES.forEach((p, i) => {
@@ -334,12 +334,12 @@ function build() {
     shopTex.needsUpdate = true;
   };
   drawShelf(); document.fonts?.load('46px "Lilita One"').then(drawShelf, () => {});
-  box(.04, 1.24, 1.56, wood, W / 2 - .02, 1.5, SHOP_Z);
-  add(new THREE.PlaneGeometry(1.48, 1.156), new THREE.MeshBasicMaterial({ map: shopTex, color: '#e6dccb', toneMapped: false }), W / 2 - .042, 1.5, SHOP_Z, false).rotation.y = -Math.PI / 2;
+  box(.04, 1.24, 1.56, wood, -W / 2 + .02, SHOP_Y, SHOP_Z);
+  add(new THREE.PlaneGeometry(1.48, 1.156), new THREE.MeshBasicMaterial({ map: shopTex, color: '#e6dccb', toneMapped: false }), -W / 2 + .042, SHOP_Y, SHOP_Z, false).rotation.y = Math.PI / 2;
   // On the wall they're one still piece, so they take a few draws. In the shop each one is its own, so it can move
   const shelf = PADDLES.map((p, i) => {
     const g = makePaddle(false), [z, y] = SPOT(i); g.userData.paint(i);
-    g.position.set(W / 2 - .06, y, z); g.rotation.y = -Math.PI / 2; g.scale.setScalar(1.28); g.updateMatrix(); g.userData.home = g.position.clone(); g.visible = false; scene.add(g); return g;
+    g.position.set(-W / 2 + .06, y, z); g.rotation.y = Math.PI / 2; g.scale.setScalar(1.28); g.updateMatrix(); g.userData.home = g.position.clone(); g.visible = false; scene.add(g); return g;
   });
   const still = new THREE.Group(), flat = shelf[0].children.map(m => { const { map, color, side } = m.material; return new THREE.MeshLambertMaterial({ map, color, side }); });
   shelf.forEach((g, i) => {
@@ -428,7 +428,7 @@ function build() {
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
   tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
-  tables.push({ name: 'Paddles', area: [W / 2 - .8, W / 2, SHOP_Z - .75, SHOP_Z + .75] });
+  tables.push({ name: 'Paddles', area: [-W / 2, -W / 2 + .8, SHOP_Z - .75, SHOP_Z + .75] });
   tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] });        // the TV, reachable from the rug
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
@@ -445,8 +445,8 @@ function build() {
     const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, z0, false);
     m.receiveShadow = false; m.renderOrder = 2; m.userData.write = w => { word = w; letter(); }; return m;
   };
-  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215), makeSign('Paddles', W / 2 - .3, SHOP_Z, 215)];
-  signs[3].userData.y = 2.2; signs[4].userData.y = 2.27;
+  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215), makeSign('Paddles', -W / 2 + .3, SHOP_Z, 215)];
+  signs[3].userData.y = 2.2; signs[4].userData.y = 2.03;
 
   /* ----- match things, hidden until a match starts ----- */
   const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false, transparent: true }), 0, 1, 0, false);
@@ -922,8 +922,8 @@ function draw() {
   }
   if ($('shop').open && !match) {               // the paddle shop: the board up close, with the one you tapped held out to you
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, t = performance.now(), sign = world.signs[4];
-    world.still.visible = false; world.shelf.forEach((g, i) => { g.visible = true; const on = i === shown, k = on ? 1 : 0; g.position.copy(g.userData.home); g.position.x -= k * .32; g.position.y += k * ((1.44 - g.position.y) * .4); g.position.z += k * (SHOP_Z - g.position.z) * .4; g.rotation.y = -Math.PI / 2 + (on && !calm ? Math.sin(t / 700) * .55 : 0); g.scale.setScalar(on ? 1.75 : 1.28); });
-    camera.position.set(W / 2 - 1.62, 1.5, SHOP_Z); camera.rotation.set(0, -Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
+    world.still.visible = false; world.shelf.forEach((g, i) => { g.visible = true; const on = i === shown, k = on ? 1 : 0; g.position.copy(g.userData.home); g.position.x += k * .32; g.position.y += k * ((SHOP_Y - .06 - g.position.y) * .4); g.position.z += k * (SHOP_Z - g.position.z) * .4; g.rotation.y = Math.PI / 2 + (on && !calm ? Math.sin(t / 700) * .55 : 0); g.scale.setScalar(on ? 1.75 : 1.28); });
+    camera.position.set(-W / 2 + 1.62, SHOP_Y, SHOP_Z); camera.rotation.set(0, Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
     sign.visible = false; renderer.clear(); renderer.render(scene, camera); sign.visible = true; return;
   }
   if (world.friend.root.visible) world.friend.tag.size(camera.position.distanceTo(world.friend.root.position));
@@ -1081,7 +1081,7 @@ function frame(now) {
   if (gap < 1 && mb.textContent !== name) mb.textContent = name;
   mb.classList.toggle('near', !match && gap < 1);
   // The signs turn to face you and drift gently up and down
-  const eye = world.camera.position; world.signs[4].visible = !match && eye.distanceTo(world.signs[4].position) < 3.4;      // from further off it would cover the Online sign
+  const eye = world.camera.position; world.signs[4].visible = !match && eye.distanceTo(world.signs[4].position) < 3.4;      // from further off it would crowd the other signs
   for (const sg of world.signs) {
     sg.rotation.y = Math.atan2(eye.x - sg.position.x, eye.z - sg.position.z);
     sg.position.y = sg.userData.y || 1.86; if (!calm) sg.position.y += Math.sin(now / 900 + sg.position.x) * .025;
