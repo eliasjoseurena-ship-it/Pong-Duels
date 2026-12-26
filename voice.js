@@ -9,7 +9,7 @@ const voice = (() => {
   let room = null;               // { host, pc, sender, timer } while a friend is here
   let mic = null, asking = false, ear = null, ctx = null, gain = null, from = null, talking = false, muted = false, volume = 1;
   const them = { mic: false, talk: false };
-  const api = { onChange() {}, onNote() {}, supported: !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection) };
+  const api = { onChange() {}, onNote() {}, friend: () => 'Your friend', supported: !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection) };
   const tell = m => online.send({ t: 'voice', ...m });
   const track = () => mic?.getAudioTracks()[0] || null;
   const audio = () => { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; };
@@ -34,7 +34,7 @@ const voice = (() => {
     const t = r.pc.addTransceiver('audio', { direction: 'sendrecv' }); await join(r, t);
     await r.pc.setLocalDescription(await r.pc.createOffer()); if (room === r) tell({ k: 'offer', sdp: r.pc.localDescription.sdp });
   }
-  const late = r => { r.timer ||= setTimeout(() => { if (room === r && !r.ok) api.onNote("Voice didn't connect. Your friend may need to close and reopen the game to update it"); }, 9000); };
+  const late = r => { r.timer ||= setTimeout(() => { if (room === r && !r.ok) api.onNote(`Voice didn't connect. ${api.friend()} may need to close and reopen the game to update it`); }, 9000); };
   const done = r => { r.ok = true; clearTimeout(r.timer); };
   async function take(m) {
     const r = room; if (!r) return;

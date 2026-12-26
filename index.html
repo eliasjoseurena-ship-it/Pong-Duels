@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-191022">
+<meta name="version" content="20261226-195702">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pong Duels">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV playing classic pong and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, a clothes rack to customize it, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a name and password, then see each other walk around the same basement; the Bot table then becomes the Play table, where the two of them play a live match. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
+<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV that changes the color of the walls and lights, a board of paddles to unlock with coins and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, a clothes rack to customize it, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a name and password, then see each other walk around the same basement; the Bot table then becomes the Play table, where the two of them play a live match. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@800&display=swap">
 <style>
 :root{--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);color-scheme:only light;--red:#d9161f;--line:#e8414a;--deep:#8c0910;--white:#fff}
@@ -91,13 +91,13 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #rooms button:disabled{color:#b98f8c;cursor:default}#rooms button:disabled i{background:none}
 #noRooms:empty{display:none}#net input[type=search]{appearance:none;-webkit-appearance:none}
 /* Customize panel: on the left, your character shows on the right */
-#dress,#themes{margin:auto auto auto 0;width:min(52%,450px);padding:16px 18px}
-#dress::backdrop,#themes::backdrop{background:none}#themes{width:min(46%,400px)}.dressing #hud{display:none}
+#dress,#themes,#shop{margin:auto auto auto 0;width:min(52%,450px);padding:16px 18px}
+#dress::backdrop,#themes::backdrop,#shop::backdrop{background:none}#themes{width:min(46%,400px)}.dressing #hud{display:none}
 #themeList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 #themeList button,#themeList button:hover,#themeList button:active{display:block;padding:6px 6px 8px;border-radius:16px;background:#200b0e;color:#fff;font-size:17px;line-height:1}
 #themeList i{display:block;height:32px;margin-bottom:7px;border-radius:11px}#themeList button[aria-pressed=true]{background:#ffd257;color:#35161a}
 @media (max-height:460px){#themes{padding:12px 16px}#themeList{gap:7px;margin-top:8px}#themeList button,#themeList button:hover,#themeList button:active{padding:5px 5px 7px;font-size:16px}#themeList i{height:23px;margin-bottom:5px}}
-#themed,#themed:hover,#themed:active,#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
+#themed,#themed:hover,#themed:active,#shopped,#shopped:hover,#shopped:active,#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
 #dress .seg{margin-top:12px}#tabs{grid-template-columns:repeat(6,1fr)}#dress .seg button{padding:0;font-size:clamp(13px,1.9vw,16px)}
 #dress [hidden]{display:none}
 #naming{margin-top:14px;text-align:center}#naming [hidden]{display:none}#codeSays{min-height:1.4em;margin:0 0 6px;color:#ffd257}#fName{margin-bottom:10px}#fName .ask input{height:46px}#fName .go,#fName .go:hover,#fName .go:active{min-height:46px}.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 2px}.tag svg{width:26px;height:26px}#myTag{font:400 30px/1.2 "Lilita One","Arial Black",sans-serif}
@@ -105,6 +105,19 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #dots{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px;justify-items:center}
 #dots button,#dots button:hover,#dots button:active{width:46px;height:46px;padding:0;border-radius:50%;background:var(--c);border:3px solid #ffffff2e}
 #dots button[aria-pressed=true]{border-color:#35161a;box-shadow:0 0 0 3px #fff}
+.coins{display:inline-flex;align-items:center;gap:6px;font:400 21px/1 "Lilita One","Arial Black",sans-serif;color:#ffd257}.coin{width:20px;height:20px;flex:none}
+#shop header .coins{margin-left:auto;font-size:24px}
+#shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}
+#shelf button,#shelf button:hover,#shelf button:active{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 4px;border-radius:14px;background:#200b0e;color:#fff;font-size:15px}
+#shelf button::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;background:var(--c);border:2px solid #ffffff55}#shelf .locked{color:#b98f8c}
+#shelf button[aria-pressed=true],#shelf button[aria-pressed=true]:hover{background:#ffd257;color:#35161a}
+#pad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}#padName{font:400 26px/1 "Lilita One","Arial Black",sans-serif}
+#padGet,#padGet:hover,#padGet:active,#padSkills button,#padSkills button:hover,#padSkills button:active{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:44px;padding:0 20px;border-radius:22px;background:#ee3b45;color:#fff;font-size:17px}
+#padSkills{display:grid;gap:7px;margin-top:9px}#padSkills div{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:16px;background:#200b0e}
+#padSkills p{flex:1;margin:0;font-size:14px;line-height:1.2;color:#cfa9a6}#padSkills p b{display:block;color:#fff;font-size:17px}#padSkills button{min-width:84px;padding:0 12px}
+#shop button.poor,#shop button.poor:hover{background:#6b3a3f}#padSkills button:disabled{background:none;color:#8fe3a8;cursor:default}#padSkills button:disabled:has(svg){color:#b98f8c}#padSkills button:disabled svg{opacity:.5}#padGet:disabled{background:none;color:#ffd257;cursor:default}
+#padSays{margin-top:8px;font-size:14px;text-align:center}
+@media (max-height:460px){#shop{padding:10px 14px}#shelf{margin-top:8px;gap:6px}#pad{margin-top:7px}#padSkills{margin-top:6px;gap:6px}#padSkills div{padding:3px 5px 3px 12px}#padSays{margin-top:5px}}
 /* Settings */
 #start{display:flex;flex-direction:column;align-items:center;gap:22px}
 #gear{font-size:22px;padding:.6em 1.4em;border-radius:14px;box-shadow:0 5px 0 var(--deep)}
@@ -123,13 +136,19 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .pc #match::before{content:"E";display:inline-block;margin-right:14px;padding:5px 12px 6px;border-radius:9px;background:var(--red);color:#fff;font-size:24px;line-height:1}
 /* During a match */
 #score{position:absolute;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);display:none;align-items:center;gap:14px;padding:0 18px;height:48px;border-radius:14px;background:#35161aee;font-size:21px}
-#score b{font-weight:400}#score i{font-style:normal;font-size:28px;margin:0 3px}
+#score b{display:inline-flex;align-items:center;gap:5px;font-weight:400}#score i{font-style:normal;font-size:28px;margin:0 3px}
 #clock{padding:4px 12px;border-radius:9px;background:var(--red);font-variant-numeric:tabular-nums;min-width:68px;text-align:center}
 #call{position:absolute;left:0;right:0;top:38%;margin:0;text-align:center;font-size:clamp(34px,11vh,64px);line-height:1;text-shadow:0 .06em 0 var(--deep);opacity:0;transition:opacity .18s}
 #call.on{opacity:1}
 .duel #score{display:flex}.duel #lvl{display:none}
 #lvl{position:absolute;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);display:flex;align-items:center;gap:12px;padding:0 18px;height:48px;border-radius:14px;background:#35161aee}
 #lvl b{font-size:23px;font-weight:400}#lvl div{width:64px;height:10px;border-radius:5px;background:#ffffff33;overflow:hidden}#lvlBar{display:block;height:100%;border-radius:5px;background:#ffd257}#lvlWins{font:800 14px/1 Nunito,system-ui,sans-serif;color:#f3dcd9}
+.duel #skills{display:flex}#skills{position:absolute;left:calc(var(--l) + 16px);bottom:calc(var(--b) + 20px);display:none;gap:12px}
+#skills button{position:relative;min-width:104px;height:60px;padding:0 14px;border-radius:16px;overflow:hidden;font-size:20px;color:#e3c6c3;background:#35161ae6;box-shadow:0 4px 0 #1a0a0c;pointer-events:auto;touch-action:none;transform:none}
+#skills i{position:absolute;left:0;bottom:0;height:7px;background:#ffd257;transition:width .2s}#skills .ready{background:#ffd257;color:#35161a;box-shadow:0 4px 0 #b97a10}#skills .on{background:#1f9d55;color:#fff;box-shadow:0 4px 0 #0f5c30;outline:4px solid #5be37d}#skills .ready i,#skills .on i{display:none}
+#skills [data-key]::before{content:attr(data-key);margin-right:9px;padding:3px 8px;border-radius:7px;background:#d9161f;color:#fff;font-size:16px}
+#foe{display:inline-block;max-width:clamp(70px,17vw,170px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#overCoins{display:flex;justify-content:center;align-items:center;gap:6px;color:#ffd257;font-size:20px}
 #overLvl.up{color:#ffd257;font-size:20px}
 .duel #match,.playing.duel #match.near{opacity:0;visibility:hidden}
 #over{text-align:center;max-width:400px}
@@ -167,7 +186,9 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <!-- Shows when you are close to a table, with its name. Bot opens the match options, Online opens the rooms panel -->
   <button id="match" type="button" aria-keyshortcuts="E">Bot</button>
   <!-- Your level, from all your wins. Hidden during a match, where the score goes -->
-  <div id="lvl"><b>Lvl <span id="lvlN">1</span></b><div><i id="lvlBar"></i></div><span id="lvlWins">0/1 win</span></div>
+  <div id="lvl"><b>Lvl <span id="lvlN">1</span></b><div><i id="lvlBar"></i></div><span id="lvlWins">0/1 win</span><span class="coins" aria-label="Coins"></span></div>
+  <!-- Your paddle's unlocked abilities, during a match -->
+  <div id="skills" role="group" aria-label="Abilities"></div>
   <div id="score" aria-label="Score"><b>You <i id="sYou">0</i></b><span id="clock">First to 10</span><b><i id="sBot">0</i> <span id="foe">Bot</span></b></div>
   <p id="call" role="status"></p>
   <div id="stick"><i></i></div>
@@ -270,23 +291,33 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <header><h2 id="themT">Themes</h2><button id="themed" type="button">Done</button></header>
   <div id="themeList" role="group" aria-label="Theme"></div>
 </dialog>
+<!-- The board of paddles by the clothes rack. paddles.js has the paddles, abilities and prices -->
+<dialog id="shop" aria-labelledby="shopT">
+  <header><h2 id="shopT">Paddles</h2><span class="coins" aria-label="Coins"></span><button id="shopped" type="button">Done</button></header>
+  <div id="shelf" role="group" aria-label="Paddle"></div>
+  <div id="pad"><b id="padName"></b><button id="padGet" type="button"></button></div>
+  <div id="padSkills"></div>
+  <p id="padSays" role="status"></p>
+</dialog>
 <dialog id="over" aria-labelledby="overT">
   <h2 id="overT"></h2>
   <p id="final"></p>
   <p id="overNote"></p>
   <p id="overBoard" role="status"></p>
   <p id="overLvl" role="status"></p>
+  <p id="overCoins" role="status"></p>
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-191022"></script>
-<script src="names.js?v=20261226-191022"></script>
-<script src="board.js?v=20261226-191022"></script>
-<script src="sound.js?v=20261226-191022"></script>
-<script src="themes.js?v=20261226-191022"></script>
-<script src="online.js?v=20261226-191022"></script>
-<script src="voice.js?v=20261226-191022"></script>
-<script src="game.js?v=20261226-191022"></script>
-<script src="update.js?v=20261226-191022"></script>
+<script src="match.js?v=20261226-195702"></script>
+<script src="names.js?v=20261226-195702"></script>
+<script src="board.js?v=20261226-195702"></script>
+<script src="sound.js?v=20261226-195702"></script>
+<script src="themes.js?v=20261226-195702"></script>
+<script src="paddles.js?v=20261226-195702"></script>
+<script src="online.js?v=20261226-195702"></script>
+<script src="voice.js?v=20261226-195702"></script>
+<script src="game.js?v=20261226-195702"></script>
+<script src="update.js?v=20261226-195702"></script>
 </body>
 </html>

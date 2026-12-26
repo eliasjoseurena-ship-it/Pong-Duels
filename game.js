@@ -24,18 +24,21 @@ const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
 const solids = [];
+const SHOP_Z = -.95;                        // the paddle board, next to the rack
 const RACK_Z = -2.85;                       // the clothes rack on the right wall
 const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
 const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
 const SKINS = [['#f3cfb3', 'Skin tone 1'], ['#e0ac84', 'Skin tone 2'], ['#c98d63', 'Skin tone 3'], ['#a56a42', 'Skin tone 4'], ['#7d4c2d', 'Skin tone 5'], ['#54321f', 'Skin tone 6']];
 const CUTS = ['Short', 'Long', 'Curly', 'Bald', 'Coily'], WEARS = ['Headband', 'Cap', 'None'];
 // Each pick is a position in the lists above. null: not picked yet
-const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2 };
-const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 5, hat: 10, wear: 3, skin: 6 };
+const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2, paddle: 0 };
+const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 5, hat: 10, wear: 3, skin: 6, paddle: PADDLES.length };
 const DEVELOPER = { shirt: 8, shorts: 8, shoes: 1, hair: 1, cut: 2, hat: 9, wear: 2, skin: 2 };     // the character in the portrait on the TV wall
 const tidyStyle = s => Object.fromEntries(Object.keys(STYLE).map(k => [k, Number.isInteger(s?.[k]) && s[k] >= 0 && s[k] < SIZES[k] ? s[k] : STYLE[k]]));
 const STYLE_KEY = 'pong-duels-style';
 let style = { ...STYLE }; try { style = tidyStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); } catch {}
+if (!wallet.owns(style.paddle)) style.paddle = 0;
+const saveStyle = () => { try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch {} };
 
 /* ---------- textures drawn in code ---------- */
 function tex(w, h, draw, rx = 1, ry = 1, color = true) {
@@ -315,6 +318,41 @@ function build() {
     solids.push([W / 2 - .34, W / 2, rz - .78, rz + .78]);
   }
 
+  /* ----- the board of paddles next to the rack ----- */
+  const shopTex = tex(1024, 800, () => {}); shopTex.wrapS = shopTex.wrapT = THREE.ClampToEdgeWrapping;
+  const SPOT = i => [SHOP_Z + (i % 3 - 1) * .48, 1.775 - (i / 3 | 0) * .552];
+  const drawShelf = () => {
+    const x = shopTex.image.getContext('2d'); x.fillStyle = '#35161a'; x.fillRect(0, 0, 1024, 800); x.textAlign = 'center';
+    PADDLES.forEach((p, i) => {
+      const cx = 512 + (i % 3 - 1) * 328, cy = (i / 3 | 0) * 382, own = wallet.owns(i), on = style.paddle === i;
+      x.fillStyle = on ? '#ffd257' : '#200b0e'; x.beginPath(); x.roundRect(cx - 154, cy + 18, 308, 366, 34); x.fill();
+      x.font = '46px "Lilita One", "Arial Black", sans-serif'; x.fillStyle = on ? '#35161a' : '#fff'; x.fillText(p.name, cx, cy + 322);
+      x.font = '36px "Lilita One", "Arial Black", sans-serif'; x.fillStyle = on ? '#6b3d00' : own ? '#8fe3a8' : '#ffd257';
+      x.fillText(on ? 'Using' : own ? 'Yours' : p.price, cx + (own ? 0 : 18), cy + 364);
+      if (!own) { const w = x.measureText(p.price).width; x.beginPath(); x.arc(cx - w / 2 - 6, cy + 352, 16, 0, 7); x.fill(); x.fillStyle = '#b97a10'; x.beginPath(); x.arc(cx - w / 2 - 6, cy + 352, 8, 0, 7); x.fill(); }
+    });
+    shopTex.needsUpdate = true;
+  };
+  drawShelf(); document.fonts?.load('46px "Lilita One"').then(drawShelf, () => {});
+  box(.04, 1.24, 1.56, wood, W / 2 - .02, 1.5, SHOP_Z);
+  add(new THREE.PlaneGeometry(1.48, 1.156), new THREE.MeshBasicMaterial({ map: shopTex, color: '#e6dccb', toneMapped: false }), W / 2 - .042, 1.5, SHOP_Z, false).rotation.y = -Math.PI / 2;
+  // On the wall they're one still piece, so they take a few draws. In the shop each one is its own, so it can move
+  const shelf = PADDLES.map((p, i) => {
+    const g = makePaddle(false), [z, y] = SPOT(i); g.userData.paint(i);
+    g.position.set(W / 2 - .06, y, z); g.rotation.y = -Math.PI / 2; g.scale.setScalar(1.28); g.updateMatrix(); g.userData.home = g.position.clone(); g.visible = false; scene.add(g); return g;
+  });
+  const still = new THREE.Group(), flat = shelf[0].children.map(m => { const { map, color, side } = m.material; return new THREE.MeshLambertMaterial({ map, color, side }); });
+  shelf.forEach((g, i) => {
+    const [front, rear] = g.userData.rubber;
+    g.children.forEach((m, k) => {
+      if (m.material === rear) return;                        // that side faces the wall
+      m.updateMatrix(); const geo = m.geometry.clone().applyMatrix4(m.matrix).applyMatrix4(g.matrix);
+      still.add(new THREE.Mesh(geo, m.material === front ? new THREE.MeshLambertMaterial({ map: front.map, color: front.color, emissiveMap: front.map, emissive: front.emissive, emissiveIntensity: .2 }) : flat[k]));
+    });
+    fuse(g);
+  });
+  fuse(still); scene.add(still);
+
   /* ----- rug, couch, lamp ----- */
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
     roughness: 1, bumpMap: carpet.bumpMap, bumpScale: 1,
@@ -390,6 +428,7 @@ function build() {
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
   tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
+  tables.push({ name: 'Paddles', area: [W / 2 - .8, W / 2, SHOP_Z - .75, SHOP_Z + .75] });
   tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] });        // the TV, reachable from the rug
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
@@ -406,11 +445,11 @@ function build() {
     const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, z0, false);
     m.receiveShadow = false; m.renderOrder = 2; m.userData.write = w => { word = w; letter(); }; return m;
   };
-  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215)];
-  signs[3].userData.y = 2.2;
+  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215), makeSign('Paddles', W / 2 - .3, SHOP_Z, 215)];
+  signs[3].userData.y = 2.2; signs[4].userData.y = 2.27;
 
   /* ----- match things, hidden until a match starts ----- */
-  const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false }), 0, 1, 0, false);
+  const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false, transparent: true }), 0, 1, 0, false);
   const dotTex = tex(64, 64, x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(8,10,20,.85)'); g.addColorStop(.45, 'rgba(8,10,20,.6)'); g.addColorStop(1, 'rgba(8,10,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   const dot = add(new THREE.PlaneGeometry(.1, .1), new THREE.MeshBasicMaterial({ map: dotTex, transparent: true, depthWrite: false }), 0, TH + .003, 0, false);
   dot.rotation.x = -Math.PI / 2;
@@ -444,14 +483,21 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, setTheme, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, shelf, still, drawShelf, setTheme, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
-function makePaddle() {
+const paddleArt = [];                         // the painted fronts, made once and shared
+function artOf(i) {
+  const p = PADDLES[i]; if (!p.art) return null;
+  if (!paddleArt[i]) { const t = paddleArt[i] = tex(256, 256, x => { x.fillStyle = p.front; x.fillRect(0, 0, 256, 256); p.art(x); }, 6.25, 6.25); t.offset.set(.5, -.25); }
+  return paddleArt[i];
+}
+let grainTex = null, gripTex = null;
+function makePaddle(fine = true) {           // fine: smooth enough to hold right in front of you
   const g = new THREE.Group(), M = o => new THREE.MeshStandardMaterial({ roughness: .5, ...o });
   const put = (geo, mat, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; g.add(m); };
-  const grain = tex(512, 512, (x, w, h) => {
+  const grain = grainTex ||= tex(512, 512, (x, w, h) => {
     x.fillStyle = '#d2a468'; x.fillRect(0, 0, w, h); x.strokeStyle = '#6b3d16';
     for (let i = 0; i < 200; i++) {
       const u = Math.random() * w, a = Math.random() * 7, p = Math.random() * 6;
@@ -460,22 +506,23 @@ function makePaddle() {
     }
   }, 5, 5);
   // Blade outline in metres; the origin is where the hand holds it
-  const CY = .118, A = .0755, B = .08, CUT = .058, out = [];
-  for (let i = 0; i <= 160; i++) {
-    const t = -Math.PI / 2 + i / 160 * 2 * Math.PI, S = Math.sin(t), C = Math.cos(t);
+  const CY = .118, A = .0755, B = .08, CUT = .058, out = [], RIM = fine ? 160 : 44;
+  for (let i = 0; i <= RIM; i++) {
+    const t = -Math.PI / 2 + i / RIM * 2 * Math.PI, S = Math.sin(t), C = Math.cos(t);
     out.push([A * Math.sign(C) * Math.abs(C) ** .93, CY + B * Math.sign(S) * Math.abs(S) ** .93]);
   }
   const plate = (pts, z, th, bev, mat) => {
     const s = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
-    put(new THREE.ExtrudeGeometry(s, { depth: th - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 3 }), mat, z + bev);
+    put(new THREE.ExtrudeGeometry(s, { depth: th - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: fine ? 3 : 1 }), mat, z + bev);
   };
   plate(out.slice(0, -1), -.0033, .0066, .0006, M({ map: grain }));
   const arc = out.filter(p => p[1] > CUT), rub = arc.map(([x, y]) => [x * .985, CY + (y - CY) * .985]);
   const a = rub[rub.length - 1], b = rub[0];
   for (let i = 1; i < 20; i++) { const k = i / 20; rub.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + .0025 * Math.sin(Math.PI * k)]); }
+  const rubber = [];
   for (const [s, col] of [[1, '#d81e2a'], [-1, '#151619']]) {
     plate(rub, s > 0 ? .0033 : -.0053, .002, .0002, M({ color: '#d9a233', roughness: .9 }));
-    plate(rub, s > 0 ? .0053 : -.0073, .002, .0005, M({ color: col, roughness: .55, emissive: col, emissiveIntensity: .2 }));
+    plate(rub, s > 0 ? .0053 : -.0073, .002, .0005, rubber[s > 0 ? 0 : 1] = M({ color: col, roughness: .55, emissive: col, emissiveIntensity: .2 }));
   }
   // Black edge tape
   const P = [], I = [];
@@ -483,7 +530,7 @@ function makePaddle() {
   const tape = new THREE.BufferGeometry(); tape.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tape.setIndex(I); tape.computeVertexNormals();
   put(tape, M({ color: '#17191f', side: THREE.DoubleSide }));
   // Flared handle with the red stripe
-  const V = [], U = [], F = [], N = 40, K = 64, y0 = -.066, y1 = .046;
+  const V = [], U = [], F = [], N = fine ? 40 : 10, K = fine ? 64 : 16, y0 = -.066, y1 = .046;
   for (let i = 0; i <= N; i++) {
     const v = i / N, fl = Math.max(0, 1 - v / .45) ** 2, w = .0155 + .0035 * fl, d = (.0115 + .002 * fl) * (v > .8 ? 1 - (v - .8) * 2.2 : 1);
     for (let k = 0; k <= K; k++) {
@@ -493,9 +540,17 @@ function makePaddle() {
     }
   }
   const grip = new THREE.BufferGeometry(); grip.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); grip.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); grip.setIndex(F); grip.computeVertexNormals();
-  put(grip, M({ side: THREE.DoubleSide, map: tex(256, 512, (x, w, h) => {
+  put(grip, M({ side: THREE.DoubleSide, map: gripTex ||= tex(256, 512, (x, w, h) => {
     x.drawImage(grain.image, 0, 0, w, h); x.fillStyle = '#2c1a10'; x.fillRect(96, 0, 64, h); x.fillStyle = '#7d1f17'; x.fillRect(102, 0, 52, h);
   }) }));
+  // Which paddle from the shop it looks like
+  g.userData.rubber = rubber;
+  g.userData.paint = i => {
+    if (g.userData.look === i) return; g.userData.look = i;
+    const p = PADDLES[i], art = artOf(i), [f, b] = rubber;
+    f.map = f.emissiveMap = art; f.color.set(art ? '#ffffff' : p.front); f.emissive.set(art ? '#ffffff' : p.front); f.needsUpdate = true;
+    b.color.set(p.back); b.emissive.set(p.back);
+  };
   return g;
 }
 
@@ -704,7 +759,7 @@ function makePlayer(layer) {
       hair.color.set(HAIRS[s.hair][0]); skin.color.set(SKINS[s.skin][0]);
       cut.visible = s.cut === 0 || s.cut === 1 || s.cut === 4; coils.visible = s.cut === 4; tufts.visible = s.cut === 0 && s.wear !== 1; long.visible = s.cut === 1; curls.visible = s.cut === 2;
       for (const [g, k] of [[curls, .95], [coils, .76]]) if (s.wear === 1) g.scale.set(k, .62, k); else g.scale.set(1, 1, 1); coils.position.y = s.wear === 1 ? .05 : 0;      // squashed under a cap
-      sweat.visible = s.wear === 0; cap1.visible = s.wear === 1;
+      bat.userData.paint(s.paddle || 0); sweat.visible = s.wear === 0; cap1.visible = s.wear === 1;
       return top;
     },
     // Works out the steps from how the player moved since last time. swing: 0 to 1 just after a hit. ready: playing a match
@@ -856,7 +911,7 @@ function draw() {
   const { renderer, scene, camera, mirror, player } = world;
   camera.layers.set(0);
   // The field of view setting is for walking around. Matches and the customize view are framed for the normal one
-  const fov = innerWidth < innerHeight ? 74 : match || $('dress').open || $('themes').open ? NORMAL.fov : set.fov;
+  const fov = innerWidth < innerHeight ? 74 : match || $('dress').open || $('themes').open || $('shop').open ? NORMAL.fov : set.fov;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if ($('dress').open && !match) {              // customizing: look at your character in front of the clothes rack, right of the panel
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
@@ -864,6 +919,12 @@ function draw() {
     camera.position.set(.72, 1.08, RACK_Z); camera.rotation.set(-.07, -Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
     camera.layers.enable(2); world.signs[2].visible = false; renderer.clear(); renderer.render(scene, camera); world.signs[2].visible = true;
     return;
+  }
+  if ($('shop').open && !match) {               // the paddle shop: the board up close, with the one you tapped held out to you
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, t = performance.now(), sign = world.signs[4];
+    world.still.visible = false; world.shelf.forEach((g, i) => { g.visible = true; const on = i === shown, k = on ? 1 : 0; g.position.copy(g.userData.home); g.position.x -= k * .32; g.position.y += k * ((1.44 - g.position.y) * .4); g.position.z += k * (SHOP_Z - g.position.z) * .4; g.rotation.y = -Math.PI / 2 + (on && !calm ? Math.sin(t / 700) * .55 : 0); g.scale.setScalar(on ? 1.75 : 1.28); });
+    camera.position.set(W / 2 - 1.62, 1.5, SHOP_Z); camera.rotation.set(0, -Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
+    sign.visible = false; renderer.clear(); renderer.render(scene, camera); sign.visible = true; return;
   }
   if (world.friend.root.visible) world.friend.tag.size(camera.position.distanceTo(world.friend.root.position));
   if ($('themes').open && !match) {             // picking a theme: look across the whole room, right of the panel
@@ -913,7 +974,8 @@ function dress() {
   if (!world) return;
   const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
-  world.friend.wear(pal.style, guest ? RED : BLUE);
+  world.friend.wear(pal.style, guest ? RED : BLUE); world.paddle.userData.paint(style.paddle);
+  if (match?.remote) $('foe').textContent = foe();
   nameTags();
 }
 function nameTags() {
@@ -952,8 +1014,13 @@ online.onIn = host => {
   if (host) online.send({ t: 'theme', id: myTheme });
   dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
   lobby(true); voice.start(host);
-  call(host ? 'Your friend is here!' : "You're in!", 2200);
+  // Says who it is once their name is in, which takes a blink. Phones that don't send one get the plain words
+  const q = pal.q; pal.greet = () => { pal.greet = null; $('inText').textContent = host ? `${who()} is in the room.` : pal.name ? `You're in ${pal.name}'s room.` : "You're in your friend's room."; call(host ? `${who()} joined!` : pal.name ? `You're in ${pal.name}'s room!` : "You're in!", 1600); };
+  setTimeout(() => { if (pal.on && pal.q === q) pal.greet?.(); }, 1500);
 };
+// The other player's name, for messages. foe: short, for the score
+const who = () => pal.name || 'Your friend', foe = () => match?.remote ? pal.name || 'Friend' : 'Bot';
+voice.friend = who;
 // Tells your friend your name, once they've asked and again when you change it
 function sayName() { const q = pal.asked; if (pal.on && q !== null && board.hello) board.hello(q).then(m => { if (pal.asked === q) online.send({ t: 'name', ...m }); }, () => {}); }
 online.onOut = left => {
@@ -962,7 +1029,7 @@ online.onOut = left => {
   if (match?.remote) {
     if (match.phase === 'over') $('again').hidden = true; else endMatch();
   }
-  if (left) call('Your friend left', 2200);
+  if (left) call(`${who()} left`, 1600);
 };
 online.onData = m => {
   if (!m || !pal.on) return;
@@ -971,9 +1038,9 @@ online.onData = m => {
   if (m.t === 'theme') { if (isTheme(m.id)) { pal.theme = m.id; showTheme(); } return; }
   if (m.t === 'voice') { voice.take(m); return; }
   if (m.t === 'who') { pal.asked = m.q; sayName(); return; }
-  if (m.t === 'name') { const q = pal.q; board.meet?.(m, q).then(r => { if (r && pal.on && pal.q === q) { Object.assign(pal, r); dress(); } }, () => {}); return; }
+  if (m.t === 'name') { const q = pal.q; board.meet?.(m, q).then(r => { if (r && pal.on && pal.q === q) { Object.assign(pal, r); dress(); pal.greet?.(); } }, () => {}); return; }
   if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
-  if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call('Your friend quit the match', 2200); } return; }
+  if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call(`${who()} quit the match`, 1600); } return; }
   const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
   const lim = (n, a) => Math.max(-a, Math.min(a, n));
   pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5), duel: m.duel === true };
@@ -1014,7 +1081,7 @@ function frame(now) {
   if (gap < 1 && mb.textContent !== name) mb.textContent = name;
   mb.classList.toggle('near', !match && gap < 1);
   // The signs turn to face you and drift gently up and down
-  const eye = world.camera.position;
+  const eye = world.camera.position; world.signs[4].visible = !match && eye.distanceTo(world.signs[4].position) < 3.4;      // from further off it would cover the Online sign
   for (const sg of world.signs) {
     sg.rotation.y = Math.atan2(eye.x - sg.position.x, eye.z - sg.position.z);
     sg.position.y = sg.userData.y || 1.86; if (!calm) sg.position.y += Math.sin(now / 900 + sg.position.x) * .025;
@@ -1024,7 +1091,7 @@ function frame(now) {
 }
 
 /* ---------- the match ---------- */
-let match = null, hits = 0, swing = 0, botSwing = 0, camX = 0, callTimer;
+let match = null, big = 1, hits = 0, swing = 0, botSwing = 0, camX = 0, callTimer;
 const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE ? new THREE.Vector3() : null;
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
 const GOALS = [5, 10, 15], KEY = 'pong-duels-record';
@@ -1052,17 +1119,17 @@ function showRecord() {
 function call(text, ms = 1100) { $('call').textContent = text; $('call').classList.add('on'); clearTimeout(callTimer); callTimer = setTimeout(() => $('call').classList.remove('on'), ms); }
 const DUO_GOAL = 5;
 function startMatch(from, remote = null) {
-  const level = remote ? 1 : choice.level, target = remote ? DUO_GOAL : GOALS[choice.goal], foe = remote ? 'Friend' : 'Bot';
+  const level = remote ? 1 : choice.level, target = remote ? DUO_GOAL : GOALS[choice.goal];
   match = createMatch({
     target, level, you: from?.you, bot: from?.bot, remote,
     on(type, who, why) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
         sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
-      if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') { swing = 1; hits++; } else botSwing = 1; world.robot.face(level); }
-      if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call(`${foe}'s serve`, 800); }
+      if (type === 'hit') { $('call').classList.remove('on'); if (why) call(ABILITIES[why].name + '!', 700); if (who === 'you') { swing = 1; hits++; if (why !== undefined) charge(why); } else botSwing = 1; world.robot.face(level); }
+      if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call(`${foe()}'s serve`, 800); }
       if (type === 'point') {
-        call(why === 'out' ? (who === 'you' ? `${foe} hit it out!` : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : `${foe}'s point`);
+        call(why === 'out' ? (who === 'you' ? `${foe()} hit it out!` : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : `${foe()}'s point`);
         world.robot.face(level, who === 'bot' ? 'glad' : 'sad');
       }
       if (type === 'over') finish();
@@ -1073,31 +1140,30 @@ function startMatch(from, remote = null) {
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
   for (const o of [world.ball, world.dot, world.own]) o.visible = true;
-  world.robot.root.visible = !remote; $('foe').textContent = foe;
+  world.robot.root.visible = !remote; $('foe').textContent = foe(); setSkills();
   for (const g of world.signs) g.visible = false;
-  $('tip').textContent = touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power';
-  $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000);
+  hint(touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power', 3000);
   call('Get ready', 1300);
 }
 function endMatch() {
   if (match?.remote && match.phase !== 'over') online.send({ t: 'quit' });
   match = null; document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
-  for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false;
+  for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false; world.paddle.scale.setScalar(big = 1);
   for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
   const { you, bot, goal, target, level } = match, won = you > bot, before = myLevel().n;
   $('again').hidden = false;
   if (match.remote) {                          // friend matches count for your level, not for the bot record or the leaderboard
-    $('overT').textContent = won ? 'You win!' : 'Friend wins';
+    $('overT').textContent = won ? 'You win!' : `${foe()} wins`;
     $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; $('overBoard').textContent = '';
-    if (won) { rec.online++; save(); } sayLevel(before);
+    if (won) { rec.online++; save(); } sayLevel(before); payOut(matchCoins(you, won, null, target));
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
   rec[won ? 'w' : 'l']++;
   const b = rec.bestTo[goal], best = !b || you - bot > b[0] - b[1];
   if (best) rec.bestTo[goal] = [you, bot];
-  save(); sayLevel(before); showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
+  save(); sayLevel(before); payOut(matchCoins(you, won, level, target)); showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
   $('overT').textContent = won ? 'You win!' : 'Bot wins';
   $('final').textContent = `${you}\u2013${bot}`;
   $('overNote').textContent = `${LEVELS[level].name}, first to ${target}${best && b ? '. New best!' : ''}`;
@@ -1122,19 +1188,23 @@ function duel(dt, now) {
   m.aim += side * 2.4 * dt;
   pad.up *= Math.exp(-5 * dt); m.power = Math.min(1, Math.max(pad.up / 1.6, keys.has('KeyW') || keys.has('ArrowUp') ? .8 : 0));
   if (m.remote || !upright.matches) m.step(dt);            // a friend's match can't be paused
-  if (m.remote && m.quiet > 5) call('Waiting for your friend\u2026', 400);
+  if (m.remote && m.quiet > 5) call(`Waiting for ${pal.name || 'your friend'}\u2026`, 400);
   $('sYou').textContent = m.you; $('sBot').textContent = m.bot;
   // Camera stands behind your end and leans with the paddle
   camX += ((m.px - TABLE.x) * .4 - camX) * (1 - Math.exp(-8 * dt));
   c.position.set(TABLE.x + camX, 1.5, 4.3); c.rotation.set(-.27, 0, 0); c.updateMatrixWorld();
   // The paddle is drawn meeting the ball, even when you catch it with the edge
   const near = m.ball.vz > 0 && m.phase === 'rally' ? Math.max(0, 1 - Math.abs(m.ball.z - m.PZ) / .5) : 0;
-  const px = m.px + Math.max(-.12, Math.min(.12, m.ball.x - m.px)) * (Math.abs(m.ball.x - m.px) < LEVELS[m.level].reach ? near : 0);
+  const px = m.px + Math.max(-.12, Math.min(.12, m.ball.x - m.px)) * (Math.abs(m.ball.x - m.px) < LEVELS[m.level].reach * (m.armed === 'giant' ? 1.9 : 1) ? near : 0);
   swing *= Math.exp(-7 * dt); botSwing *= Math.exp(-7 * dt);
+  big += ((m.armed === 'giant' ? 1.7 : 1) - big) * (1 - Math.exp(-12 * dt)); p.scale.setScalar(big);
   p.rotation.set(.27 - swing * .5, -.1, Math.max(-.5, Math.min(.5, .25 - (m.px - TABLE.x) * .35 - m.pvx * .06)));
-  tmp.set(0, .118, 0).applyEuler(p.rotation);
+  tmp.set(0, .118 * big, 0).applyEuler(p.rotation);
   const w = new THREE.Vector3(px, m.py, m.PZ + .02 - swing * .12); c.worldToLocal(w); p.position.copy(w).sub(tmp);
   moveOwnArm(p);
+  // The ball takes the color of the ability on it. A ghost ball fades, most of all for the one who has to hit it
+  const look = ball.material, theirs = m.ball.vz > 0; look.color.set(m.shot && m.phase === 'rally' ? ABILITIES[m.shot].color : '#fff6e2');
+  look.opacity = m.ball.ghost && m.phase === 'rally' ? theirs ? .22 : .5 : 1;
   const b = m.ball; ball.position.set(b.x, b.y, b.z); ball.layers.set(b.z > m.PZ - .1 && m.phase !== 'serve' ? 1 : 0);
   if (m.phase === 'serve' || m.phase === 'ready') ball.layers.set(1);
   if (b.z < 1) ball.layers.set(0);
@@ -1208,6 +1278,8 @@ function controls(cv) {
 }
 
 let lock, tipTimer;
+// A short note at the bottom. It never stays long
+function hint(text, ms = 2500) { $('tip').textContent = text; $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), ms); }
 document.body.classList.toggle('pc', !touch);
 // Back to the game after a panel closes. On a computer the mouse goes straight back to looking around
 function resume() { if (!world) return; world.renderer.domElement.focus({ preventScroll: true }); if (playing && !match && !touch && !document.querySelector('dialog[open]')) lock(); }
@@ -1224,8 +1296,7 @@ function start(fromClick) {
   playing = true; last = performance.now(); document.body.classList.add('playing');
   world.renderer.domElement.focus({ preventScroll: true });
   if (fromClick && !touch) lock();
-  $('tip').textContent = touch ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, mouse to look, E to interact, Esc to free the mouse';
-  $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 7000);
+  hint(touch ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, mouse to look, E to interact, Esc to free the mouse', touch ? 2500 : 3500);
   requestAnimationFrame(frame);
 }
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
@@ -1242,6 +1313,7 @@ $('match').addEventListener('click', () => {
   if ($('match').textContent === 'Play') { sound.wake(); startDuo(true); }
   else if ($('match').textContent === 'Online') openOnline();
   else if ($('match').textContent === 'Themes') { showTheme(); document.body.classList.add('dressing'); $('themes').showModal(); }
+  else if ($('match').textContent === 'Paddles') { shown = style.paddle; showShop(); document.body.classList.add('dressing'); $('shop').showModal(); }
   else if ($('match').textContent === 'Customize') { showTab(tab); document.body.classList.add('dressing'); $('dress').showModal(); }
   else opts.showModal();
 });
@@ -1280,7 +1352,7 @@ function showTab(name) {
   tab = name; const [k, colors = [], k2, kinds] = TABS[name];
   $('naming').hidden = name !== 'Name'; if (name === 'Name') showName();
   const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
-  const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch {} dress(); online.send({ t: 'style', style }); };
+  const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); saveStyle(); dress(); online.send({ t: 'style', style }); };
   [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
   $('kinds').hidden = !kinds; $('kinds').style.gridTemplateColumns = `repeat(${kinds?.length || 1},1fr)`;
   $('kinds').replaceChildren(...(kinds || []).map((t, i) => { const b = button(style[k2] === i, set(k2, i, $('kinds'))); b.textContent = t; return b; }));
@@ -1308,7 +1380,67 @@ $('themeList').append(...THEMES.map(t => {
 showTheme();
 $('themed').addEventListener('click', () => $('themes').close());
 $('themes').addEventListener('close', () => document.body.classList.remove('dressing'));
-for (const d of [opts, $('net'), $('dress'), $('themes')]) d.addEventListener('close', resume);
+/* ---------- coins, the paddle shop, and abilities in a match ---------- */
+const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#ffd257"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#b97a10" stroke-width="2.6"/></svg>';
+function showCoins() { for (const c of document.querySelectorAll('.coins')) c.innerHTML = `${COIN}<span>${wallet.coins()}</span>`; }
+function payOut(n) { wallet.add(n); showCoins(); $('overCoins').innerHTML = `${COIN}<span>+${n} ${n === 1 ? 'coin' : 'coins'}</span>`; }
+let shown = 0;                                 // the paddle you're looking at in the shop
+function showShop(note = '') {
+  const p = PADDLES[shown], own = wallet.owns(shown), on = style.paddle === shown; showCoins();
+  $('shelf').replaceChildren(...PADDLES.map((q, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === shown); b.style.setProperty('--c', q.front); b.textContent = q.name;
+    b.classList.toggle('locked', !wallet.owns(i)); b.addEventListener('click', () => { shown = i; showShop(); }); return b;
+  }));
+  $('padName').textContent = p.name;
+  const g = $('padGet'); g.innerHTML = on ? 'Using' : own ? 'Use' : `Unlock ${COIN}${p.price}`; g.disabled = on; g.classList.toggle('poor', !own && wallet.coins() < p.price);
+  $('padSkills').replaceChildren(...p.has.map(a => {
+    const s = ABILITIES[a], knows = wallet.knows(shown, a), row = document.createElement('div'), text = document.createElement('p'), b = document.createElement('button');
+    text.innerHTML = `<b>${s.name}</b>${s.says}`; b.type = 'button'; b.innerHTML = knows ? 'Unlocked' : `${COIN}${s.price}`; b.disabled = knows || !own; b.classList.toggle('poor', own && !knows && wallet.coins() < s.price);
+    b.setAttribute('aria-label', knows ? `${s.name} unlocked` : `Unlock ${s.name} for ${s.price} coins`);
+    b.addEventListener('click', () => { if (wallet.learn(shown, a)) bought(`${s.name} unlocked!`); else short(s.price); }); row.append(text, b); return row;
+  }));
+  $('padSays').textContent = note || (own ? 'Win matches to earn coins' : 'Unlock the paddle first, then its abilities');
+}
+const short = price => showShop(`You need ${price - wallet.coins()} more ${price - wallet.coins() === 1 ? 'coin' : 'coins'}. Play matches to earn them!`);
+function bought(note) { sound.play('hit'); world.drawShelf(); showShop(note); }
+function hold(i) { style.paddle = i; saveStyle(); dress(); online.send({ t: 'style', style }); world.drawShelf(); }
+$('padGet').addEventListener('click', () => {
+  if (wallet.owns(shown)) { hold(shown); showShop(); }
+  else if (wallet.buy(shown)) { hold(shown); bought(`${PADDLES[shown].name} unlocked!`); }
+  else short(PADDLES[shown].price);
+});
+$('shopped').addEventListener('click', () => $('shop').close());
+$('shop').addEventListener('close', () => { document.body.classList.remove('dressing'); if (world) { world.still.visible = true; for (const g of world.shelf) g.visible = false; } });
+// The first time, wins from before there were coins are paid too
+if (wallet.isNew()) wallet.add(10 * (rec.w + rec.online));
+showCoins();
+
+let skills = [];                               // this match's abilities: { id, left, need, b }. left: hits until it's ready
+function setSkills() {
+  skills = PADDLES[style.paddle].has.filter(a => wallet.knows(style.paddle, a)).map((id, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span>${ABILITIES[id].name}</span><i></i>`; if (!touch) b.dataset.key = 'QE'[i];
+    const s = { id, left: WARM_UP, need: WARM_UP, b };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); useSkill(s); }); b.addEventListener('click', e => { if (!e.detail) useSkill(s); }); return s;
+  });
+  $('skills').replaceChildren(...skills.map(s => s.b)); paintSkills();
+}
+function useSkill(s) {
+  if (!s || !match || match.phase === 'over' || s.left) return;
+  match.armed = match.armed === s.id ? null : s.id; paintSkills();      // tap again to take it back
+}
+function charge(used) {
+  for (const s of skills) if (s.id === used) s.left = s.need = RECHARGE; else if (s.left) s.left--;
+  paintSkills();
+}
+function paintSkills() {
+  for (const s of skills) {
+    const on = match?.armed === s.id; s.b.className = on ? 'on' : s.left ? '' : 'ready'; s.b.firstElementChild.nextElementSibling.style.width = (1 - s.left / s.need) * 100 + '%';
+    s.b.setAttribute('aria-label', `${ABILITIES[s.id].name}, ${on ? 'on for your next hit' : s.left ? `ready in ${s.left} ${s.left === 1 ? 'hit' : 'hits'}` : 'ready'}`);
+  }
+}
+addEventListener('keydown', e => { if (match && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && (e.code === 'KeyQ' || e.code === 'KeyE')) useSkill(skills[e.code === 'KeyQ' ? 0 : 1]); });
+
+for (const d of [opts, $('net'), $('dress'), $('themes'), $('shop')]) d.addEventListener('close', resume);
 
 /* ---------- settings, from the main menu ---------- */
 const SLIDERS = { volume: v => v ? Math.round(v * 100) + '%' : 'Off', voice: v => v ? Math.round(v * 100) + '%' : 'Off', look: v => Math.round(v * 100) + '%', paddle: v => Math.round(v * 100) + '%', fov: v => v + '\u00b0' };
@@ -1341,14 +1473,15 @@ const canTalk = voice.supported && !!board.rooms; document.body.classList.toggle
 voice.onChange = () => {
   const v = voice.now(), b = $('mic'), h = $('hush');
   b.setAttribute('aria-pressed', v.mic || v.waiting); b.classList.toggle('wait', v.waiting); b.classList.toggle('talk', v.talking); b.setAttribute('aria-label', v.mic || v.waiting ? 'Turn your microphone off' : 'Turn your microphone on');
-  h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', v.muted ? 'Unmute your friend' : 'Mute your friend');
+  h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', (v.muted ? 'Unmute ' : 'Mute ') + (pal.on && pal.name || 'your friend'));
   nameTags();
 };
-voice.onNote = text => { $('tip').textContent = text; $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000); };
+voice.onNote = text => hint(text, 4000);
 $('mic').addEventListener('click', async () => {
   sound.wake(); const first = !asked && !touch && !voice.now().mic; if (first) document.exitPointerLock?.();      // the browser's question needs the mouse
   await voice.toggle(); asked ||= voice.now().mic;
-  if (voice.now().mic && !pal.on && !told) { told = true; voice.onNote('Your mic is on. Your friend will hear you as soon as they join'); }
+  if (voice.now().mic && !pal.on && !told) { told = true; hint('Your mic is on. Friends hear you as soon as they join'); }
+  if (!voice.now().mic && /^Your mic is on/.test($('tip').textContent)) $('tip').classList.add('off');
   sound.wake(); if (first) resume(); else world.renderer.domElement.focus({ preventScroll: true });
 });
 $('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElement.focus({ preventScroll: true }); });
