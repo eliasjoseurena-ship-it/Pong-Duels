@@ -241,7 +241,8 @@ function build() {
   const mirror = makeMirror(2.75, 1.12, back + .05, 1.15, 1.95);
   box(1.27, 2.07, .04, wood, 2.75, 1.12, back + .02);
   scene.add(mirror.mesh);
-  const player = makePlayer(); scene.add(player.root);
+  const player = makePlayer(2); scene.add(player.root);
+  const friend = makePlayer(0); friend.root.visible = false; scene.add(friend.root);   // the other player, when you're in a room together
 
   /* ----- rug, couch, lamp ----- */
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
@@ -356,7 +357,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -423,12 +424,12 @@ function makeMirror(x, y, z, w, h) {
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); let n = 0, seen = '';
   return {
     mesh,
-    update(renderer, scene, eye, force) {
+    update(renderer, scene, eye, force, other = '') {
       eye.updateMatrixWorld();
       const d = eye.position.z - z;
       if (d < .05 || !fr.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)).intersectsObject(mesh)) return;
       // Redraw only when you have moved, every other frame, and not at all from across the room
-      const now = [eye.position.x, eye.position.y, d, eye.rotation.y, eye.rotation.x].map(v => v.toFixed(3)).join();
+      const now = [eye.position.x, eye.position.y, d, eye.rotation.y, eye.rotation.x].map(v => v.toFixed(3)).join() + other;
       if (!force && seen && (n++ % 2 || now === seen || d > 5.5)) return;
       seen = now;
       const ex = eye.position.x, ey = eye.position.y;
@@ -441,10 +442,27 @@ function makeMirror(x, y, z, w, h) {
   };
 }
 
-/* ---------- you: only mirrors can see this (layer 2) ---------- */
-function makePlayer() {
-  const root = new THREE.Group(), M = (color, roughness = .8) => new THREE.MeshStandardMaterial({ color, roughness });
-  const skin = M('#c98d63', .65), hair = M('#231815'), shirt = M('#d2232c'), white = M('#f4efe6'), shorts = M('#22252d'), eye = M('#17120f', .3);
+/* ---------- players: yours is on layer 2, which only the mirror sees. A friend is on layer 0, which everyone sees ---------- */
+const RED = '#d2232c', BLUE = '#2067c9';      // whoever made the room is red, whoever joined is blue
+// Joins the pieces that share a material, so a whole player takes a few draws instead of fifty
+function fuse(group) {
+  const by = new Map();
+  for (const m of [...group.children]) if (m.isMesh) { m.updateMatrix(); by.set(m.material, [...(by.get(m.material) || []), m]); }
+  for (const [mat, list] of by) {
+    const parts = list.map(m => { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); return g.applyMatrix4(m.matrix); });
+    const g = new THREE.BufferGeometry(), n = parts.reduce((a, p) => a + p.attributes.position.count, 0);
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      const all = new Float32Array(n * size); let at = 0;
+      for (const p of parts) { if (p.attributes[name]) all.set(p.attributes[name].array, at); at += p.attributes.position.count * size; }
+      g.setAttribute(name, new THREE.BufferAttribute(all, size));
+    }
+    for (const m of list) { group.remove(m); m.geometry.dispose(); }
+    group.add(new THREE.Mesh(g, mat));
+  }
+}
+function makePlayer(layer) {
+  const root = new THREE.Group(), M = color => new THREE.MeshLambertMaterial({ color });
+  const skin = M('#c98d63'), hair = M('#231815'), shirt = M(RED), white = M('#f4efe6'), shorts = M('#22252d'), eye = M('#17120f');
   const put = (geo, mat, x, y, z, to = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
   const up = new THREE.Vector3(0, 1, 0);
   const limb = (a, b, r, mat, to = root) => {
@@ -483,9 +501,10 @@ function makePlayer() {
   });
   const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
-  root.traverse(o => o.layers.set(2));
+  for (const g of [root, head, left, bat, ...legs]) fuse(g);
+  root.traverse(o => o.layers.set(layer));
   return {
-    root,
+    root, color: c => shirt.color.set(c),
     pose(x, z, yaw, pitch, stride, speed) {
       root.position.set(x, 0, z); root.rotation.y = yaw; head.rotation.x = pitch * .6;
       const a = calm ? 0 : Math.sin(stride / 2) * .55 * speed;
@@ -621,7 +640,7 @@ function draw() {
   camera.layers.set(0);
   if (!match) {
     player.pose(me.x, me.z, me.yaw, me.pitch, bob, Math.min(1, Math.hypot(vel.x, vel.z) / SPEED));
-    mirror.update(renderer, scene, camera);
+    mirror.update(renderer, scene, camera, false, pal.on ? [pal.x, pal.z, pal.yaw].map(v => v.toFixed(2)).join() : '');
   } else if (match.mirror !== true) {          // too far off to matter in a match, so it is drawn just once
     match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0, 0, 0); mirror.update(renderer, scene, camera, true);
   }
@@ -630,6 +649,50 @@ function draw() {
   renderer.clearDepth();
   camera.layers.set(1); renderer.render(scene, camera);
 }
+/* ---------- a friend in your basement ---------- */
+// Each phone sends where its player is about 15 times a second. pal glides between those updates.
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, stride: 0, speed: 0 };
+function movePal(dt) {
+  const f = world.friend; f.root.visible = pal.on && pal.seen; if (!f.root.visible) return;
+  const k = 1 - Math.exp(-11 * dt), t = pal.to, px = pal.x, pz = pal.z;
+  pal.x += (t.x - px) * k; pal.z += (t.z - pz) * k; pal.pitch += (t.pitch - pal.pitch) * k;
+  pal.yaw += Math.atan2(Math.sin(t.yaw - pal.yaw), Math.cos(t.yaw - pal.yaw)) * k;      // the short way round
+  const v = dt ? Math.hypot(pal.x - px, pal.z - pz) / dt : 0;
+  pal.speed += (Math.min(1, v / SPEED) - pal.speed) * k; pal.stride += v * dt * 5;
+  f.pose(pal.x, pal.z, pal.yaw, pal.pitch, pal.stride, pal.speed);
+  // No walking through each other
+  const dx = me.x - pal.x, dz = me.z - pal.z, d = Math.hypot(dx, dz);
+  if (!match && d < .55 && d > .001) { const x = pal.x + dx / d * .55, z = pal.z + dz / d * .55; if (!blocked(x, z)) { me.x = x; me.z = z; } }
+}
+// The one who joins appears in front of the one who made the room, face to face
+function standBy(t) {
+  for (const far of [1.9, 1.4, 2.6, 1]) for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+    const x = t.x - Math.sin(t.yaw + a) * far, z = t.z - Math.cos(t.yaw + a) * far;
+    if (!blocked(x, z)) { Object.assign(me, { x, z, yaw: Math.atan2(x - t.x, z - t.z), pitch: -.08 }); vel.x = vel.z = 0; return; }
+  }
+}
+online.onIn = host => {
+  Object.assign(pal, { on: true, seen: false, to: null, host });
+  if (world) { world.player.color(host ? RED : BLUE); world.friend.color(host ? BLUE : RED); }
+  call(host ? 'Your friend is here!' : "You're in!", 2200);
+};
+online.onOut = left => {
+  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; world.player.color(RED); }
+  if (left) call('Your friend left', 2200);
+};
+online.onData = m => {
+  const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
+  const lim = (n, a) => Math.max(-a, Math.min(a, n));
+  pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5) };
+  if (pal.seen) return;
+  if (!pal.host && !match) standBy(pal.to);
+  Object.assign(pal, pal.to, { seen: true, stride: 0, speed: 0 });
+};
+setInterval(() => {
+  // The one who joined stays unseen until they've been placed next to the other
+  if (pal.on && (pal.host || pal.seen)) online.send(match ? { t: 'at', x: TABLE.x, z: 4.05, yaw: 0, pitch: 0 } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch });
+}, 66);
+
 let last = 0;
 // If the phone can't keep up, draw slightly less sharp. If that doesn't help (a phone in Low Power Mode
 // is held to 30 frames a second whatever we do), put the sharpness back and stop trying.
@@ -648,6 +711,7 @@ function frame(now) {
   if (last) keepPace(now - last);
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
   if (match) duel(dt, now); else walk(dt);
+  movePal(dt);
   tickTV(dt);
   // Table button: named after the table you're at. On within 1 m of its edge, off past 1.15 m so it doesn't flicker
   const mb = $('match'), on = mb.classList.contains('near');

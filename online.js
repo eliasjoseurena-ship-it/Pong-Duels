@@ -1,7 +1,9 @@
 /* Online rooms. One player makes a room (name + password), the other searches the name and types the password.
    The two phones are introduced by the free PeerJS service and then talk straight to each other.
    The password only travels over that direct, encrypted link: the service never sees it.
-   For now this stops once both players are in the room. */
+   Once both are in, game.js uses online.send and online.onData to show each player in the other's basement. */
+const online = { send() {}, onIn() {}, onOut() {}, onData() {}, busy: () => false };
+window.pongOnline = online;
 {
   const $ = id => document.getElementById(id), box = $('net');
   const TRIES = 5;
@@ -14,7 +16,7 @@
     if (!k) { k = Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join(''); try { localStorage.setItem('pong-duels-key', k); } catch {} }
     return k;
   };
-  let peer = null, link = null, room = null, wait = 0, beat = 0, heard = 0, run = 0;   // room: { name, pass } if you made it
+  let live = false, peer = null, link = null, room = null, wait = 0, beat = 0, heard = 0, run = 0;   // room: { name, pass } if you made it
 
   const show = name => { for (const s of box.querySelectorAll('[data-step]')) s.hidden = s.dataset.step !== name; };
   const say = (text = '', bad = false) => { $('netMsg').textContent = text; $('netMsg').classList.toggle('bad', bad); };
@@ -27,7 +29,12 @@
     document.head.append(s);
   });
 
+  online.send = m => { if (live && link?.open) link.send(m); };
+  online.busy = () => !!(room || link);   // update.js waits for this before reloading
+  const out = left => { if (live) { live = false; online.onOut(left); } };
+
   function drop() {                       // forget everything and hang up
+    out(false);
     run++; clearTimeout(wait); clearInterval(beat); room = null; link = null;
     const p = peer; peer = null; p?.destroy(); busy(false);
   }
@@ -40,10 +47,11 @@
       if (document.visibilityState === 'visible' && Date.now() - heard > 45000) lost(conn);
     }, 4000);
     $('inText').textContent = text; show('in'); say();
+    live = true; box.close(); online.onIn(!!room);
   }
   function lost(conn) {
     if (link !== conn) return;
-    clearInterval(beat); link = null; conn.close();
+    out(true); clearInterval(beat); link = null; conn.close();
     if (room) { show('host'); say('Your friend left. The room is still open.'); } else home('The connection to the room ended.', true);
   }
 
@@ -53,7 +61,7 @@
     conn.on('open', () => conn.send(link ? { t: 'full' } : { t: 'lock' }));
     conn.on('data', m => {
       if (!m || typeof m !== 'object' || !room) return;
-      if (inside) { heard = Date.now(); return; }
+      if (inside) { heard = Date.now(); if (link === conn) online.onData(m); return; }
       if (m.t !== 'pass' || wrong >= TRIES) return;
       if (link) { conn.send({ t: 'full' }); return; }
       if (m.pass === room.pass) { inside = true; conn.send({ t: 'in' }); joined(conn, 'Your friend is in the room.'); }
@@ -89,6 +97,8 @@
     if (room && peer && !peer.destroyed && Date.now() - hid > 3000) { if (!peer.disconnected) peer.disconnect(); peer.reconnect(); }
   });
 
+  addEventListener('pagehide', () => { if (live) link?.close(); });      // tell your friend right away
+
   /* ----- searching for one ----- */
   async function search(name) {
     drop(); const mine = run; busy(true); say('Searching for ' + name + '…');
@@ -102,20 +112,20 @@
     p.on('open', () => {
       if (mine !== run) return;
       reached = true; const conn = p.connect(idOf(name), { reliable: true });
-      let inside = false, out = false;
+      let inside = false, spent = false;
       conn.on('data', m => {
         if (mine !== run || !m || typeof m !== 'object') return;
         if (m.t === 'lock') { clearTimeout(wait); busy(false); $('found').textContent = name; $('pass').value = ''; show('pass'); say(); ask = pass => conn.send({ t: 'pass', pass }); }
         else if (m.t === 'full') fail('Room ' + name + ' is already full.');
         else if (m.t === 'no') {
-          busy(false); $('pass').value = ''; out = m.left <= 0;
-          if (out) fail('Too many wrong passwords. Search the room to try again.');
+          busy(false); $('pass').value = ''; spent = m.left <= 0;
+          if (spent) fail('Too many wrong passwords. Search the room to try again.');
           else say('Wrong password. ' + m.left + (m.left === 1 ? ' try left.' : ' tries left.'), true);
         }
         else if (m.t === 'in') { inside = true; joined(conn, "You're in room " + name + '.'); }
-        else if (inside) heard = Date.now();
+        else if (inside) { heard = Date.now(); if (link === conn) online.onData(m); }
       });
-      conn.on('close', () => { if (inside) lost(conn); else if (!out) fail('The room closed.'); });
+      conn.on('close', () => { if (inside) lost(conn); else if (!spent) fail('The room closed.'); });
     });
   }
   let ask = () => {};

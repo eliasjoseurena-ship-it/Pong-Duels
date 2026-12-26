@@ -3,7 +3,7 @@
 {
   const mine = document.querySelector('meta[name="version"]')?.content;
   let busy = false;
-  const inMatch = () => document.body.classList.contains('duel') || document.querySelector('dialog[open]');
+  const inMatch = () => document.body.classList.contains('duel') || document.querySelector('dialog[open]') || window.pongOnline?.busy();
   async function check() {
     if (busy || !mine || window.claude || document.visibilityState !== 'visible') return;
     busy = true;
