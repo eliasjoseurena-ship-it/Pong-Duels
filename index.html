@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-062926">
+<meta name="version" content="20261226-153641">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -97,7 +97,10 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #clock{padding:4px 12px;border-radius:9px;background:var(--red);font-variant-numeric:tabular-nums;min-width:68px;text-align:center}
 #call{position:absolute;left:0;right:0;top:38%;margin:0;text-align:center;font-size:clamp(34px,11vh,64px);line-height:1;text-shadow:0 .06em 0 var(--deep);opacity:0;transition:opacity .18s}
 #call.on{opacity:1}
-.duel #score{display:flex}
+.duel #score{display:flex}.duel #lvl{display:none}
+#lvl{position:absolute;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);display:flex;align-items:center;gap:12px;padding:0 18px;height:48px;border-radius:14px;background:#35161aee}
+#lvl b{font-size:23px;font-weight:400}#lvl div{width:64px;height:10px;border-radius:5px;background:#ffffff33;overflow:hidden}#lvlBar{display:block;height:100%;border-radius:5px;background:#ffd257}#lvlWins{font:800 14px/1 Nunito,system-ui,sans-serif;color:#f3dcd9}
+#overLvl.up{color:#ffd257;font-size:20px}
 .duel #match,.playing.duel #match.near{opacity:0;visibility:hidden}
 #over{text-align:center;max-width:400px}
 #over #final{font:400 64px/1 "Lilita One","Arial Black",sans-serif;color:#fff;margin:14px 0 8px}
@@ -128,6 +131,8 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="back" type="button">Menu</button>
   <!-- Shows when you are close to a table, with its name. Bot opens the match options, Online opens the rooms panel -->
   <button id="match" type="button">Bot</button>
+  <!-- Your level, from all your wins. Hidden during a match, where the score goes -->
+  <div id="lvl"><b>Lvl <span id="lvlN">1</span></b><div><i id="lvlBar"></i></div><span id="lvlWins">0/1 win</span></div>
   <div id="score" aria-label="Score"><b>You <i id="sYou">0</i></b><span id="clock">First to 10</span><b><i id="sBot">0</i> <span id="foe">Bot</span></b></div>
   <p id="call" role="status"></p>
   <div id="stick"><i></i></div>
@@ -207,14 +212,15 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <p id="final"></p>
   <p id="overNote"></p>
   <p id="overBoard" role="status"></p>
+  <p id="overLvl" role="status"></p>
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-062926"></script>
-<script src="board.js?v=20261226-062926"></script>
-<script src="sound.js?v=20261226-062926"></script>
-<script src="online.js?v=20261226-062926"></script>
-<script src="game.js?v=20261226-062926"></script>
-<script src="update.js?v=20261226-062926"></script>
+<script src="match.js?v=20261226-153641"></script>
+<script src="board.js?v=20261226-153641"></script>
+<script src="sound.js?v=20261226-153641"></script>
+<script src="online.js?v=20261226-153641"></script>
+<script src="game.js?v=20261226-153641"></script>
+<script src="update.js?v=20261226-153641"></script>
 </body>
 </html>

@@ -971,9 +971,21 @@ const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE 
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
 const GOALS = [5, 10, 15], KEY = 'pong-duels-record';
 // d: draws from when matches were timed. bestTo: best score for each goal
-let rec = { w: 0, d: 0, l: 0, bestTo: [null, null, null] };
+let rec = { w: 0, d: 0, l: 0, online: 0, bestTo: [null, null, null] };
 try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) rec = { ...rec, ...r }; } catch {}
 const num = (n, w) => `${n} ${w[n === 1 ? 0 : 1]}`;
+// Your level comes from all your wins, bot and online. Level 2 takes 1 win, level 3 takes 2 more, level 4 takes 3 more, and so on
+function myLevel() {
+  const wins = rec.w + rec.online, n = Math.floor((1 + Math.sqrt(1 + 8 * wins)) / 2);
+  return { n, got: wins - n * (n - 1) / 2, need: n };
+}
+function showLevel() { const { n, got, need } = myLevel(); $('lvlN').textContent = n; $('lvlBar').style.width = got / need * 100 + '%'; $('lvlWins').textContent = `${got}/${need} ${need === 1 ? 'win' : 'wins'}`; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch {} };
+// After a match: did this win move you up?
+function sayLevel(before) {
+  const { n, got, need } = myLevel(), left = need - got; showLevel();
+  $('overLvl').textContent = n > before ? `Level up! You're lvl ${n}` : `Lvl ${n}. ${left} more ${left === 1 ? 'win' : 'wins'} to lvl ${n + 1}`; $('overLvl').classList.toggle('up', n > before);
+}
 function showRecord() {
   const b = rec.bestTo[choice.goal];
   $('best').textContent = b ? `Best: ${b[0]}\u2013${b[1]}` : 'No best yet';
@@ -1016,18 +1028,18 @@ function endMatch() {
   for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
-  const { you, bot, goal, target, level } = match, won = you > bot;
+  const { you, bot, goal, target, level } = match, won = you > bot, before = myLevel().n;
   $('again').hidden = false;
-  if (match.remote) {                          // friend matches don't count for the bot record or the leaderboard
+  if (match.remote) {                          // friend matches count for your level, not for the bot record or the leaderboard
     $('overT').textContent = won ? 'You win!' : 'Friend wins';
     $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; $('overBoard').textContent = '';
+    if (won) { rec.online++; save(); } sayLevel(before);
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
   rec[won ? 'w' : 'l']++;
   const b = rec.bestTo[goal], best = !b || you - bot > b[0] - b[1];
   if (best) rec.bestTo[goal] = [you, bot];
-  try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch {}
-  showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
+  save(); sayLevel(before); showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
   $('overT').textContent = won ? 'You win!' : 'Bot wins';
   $('final').textContent = `${you}\u2013${bot}`;
   $('overNote').textContent = `${LEVELS[level].name}, first to ${target}${best && b ? '. New best!' : ''}`;
@@ -1177,7 +1189,7 @@ $('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch
 $('again').addEventListener('click', () => { sound.wake(); if (match?.remote) startDuo(true); else { $('over').close('again'); startMatch(); } });
 $('leave').addEventListener('click', () => $('over').close());
 $('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; world.renderer.domElement.focus({ preventScroll: true }); });
-showRecord();
+showRecord(); showLevel();
 // Turning the phone drops any finger that was steering
 matchMedia('(orientation: portrait)').addEventListener('change', () => {
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = pad.id = null; $('stick').style.display = 'none';
