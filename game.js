@@ -242,6 +242,11 @@ function build() {
   box(1.27, 2.07, .04, wood, 2.75, 1.12, back + .02);
   scene.add(mirror.mesh);
   const player = makePlayer(2); scene.add(player.root);
+  // Your own arm in a match: reaches in from the lower right and follows the paddle
+  const own = new THREE.Group(), ownBone = (color, w1, w2) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(w1, w2, 1, 20), new THREE.MeshLambertMaterial({ color })); own.add(m); return m; };
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(.036, 20, 16), new THREE.MeshLambertMaterial({ color: '#c98d63' })); fist.scale.set(1, 1.1, .95); own.add(fist);
+  Object.assign(own.userData, { fist, fore: ownBone('#c98d63', .036, .024), sleeve: ownBone(RED, .062, .056) });
+  own.visible = false; own.traverse(o => o.layers.set(1)); camera.add(own);
   const friend = makePlayer(0); friend.root.visible = false; scene.add(friend.root);   // the other player, when you're in a room together
 
   /* ----- rug, couch, lamp ----- */
@@ -357,7 +362,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -460,6 +465,27 @@ function fuse(group) {
     group.add(new THREE.Mesh(g, mat));
   }
 }
+// Legs with hips, knees and ankles, shared by the players and the bot. Everyone faces -Z.
+// style(hip, knee, ankle) adds the meshes. up and low are the thigh and shin lengths.
+function makeLegs(body, gap, height, up, low, style) {
+  const legs = [-1, 1].map(s => {
+    const [hip, knee, ankle] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    hip.position.set(s * gap, height, 0); knee.position.y = -up; ankle.position.y = -low;
+    body.add(hip); hip.add(knee); knee.add(ankle); style(hip, knee, ankle); return { hip, knee, ankle, s };
+  });
+  // fwd and side: which way they're stepping, -1 to 1. march: stepping on the spot. bend: ready stance. Returns how far the body sinks
+  legs.step = (phase, fwd, side, march, bend) => {
+    let reach = 0; const amp = Math.min(1, Math.hypot(fwd, side) + march);
+    for (const { hip, knee, ankle, s } of legs) {
+      const p = phase + (s > 0 ? Math.PI : 0), lift = Math.max(0, Math.cos(p)) * amp;
+      const h = fwd * .62 * Math.sin(p) + lift * .35 + bend, k = -(lift * .95 + bend * 2), z = side * .2 * Math.sin(p) + s * bend * .3;
+      hip.rotation.set(h, 0, z); knee.rotation.x = k; ankle.rotation.set(-h - k, 0, -z);
+      reach = Math.max(reach, (up * Math.cos(h) + low * Math.cos(h + k)) * Math.cos(z));
+    }
+    return reach - up - low;
+  };
+  return legs;
+}
 function makePlayer(layer) {
   const root = new THREE.Group(), M = color => new THREE.MeshLambertMaterial({ color });
   const skin = M('#c98d63'), hair = M('#231815'), shirt = M(RED), white = M('#f4efe6'), shorts = M('#22252d'), eye = M('#17120f');
@@ -470,11 +496,12 @@ function makePlayer(layer) {
     m.position.copy(p).lerp(q, .5); m.quaternion.setFromUnitVectors(up, q.sub(p).normalize()); to.add(m); return m;
   };
   // Faces -Z, like the camera does
-  const torso = put(new THREE.CapsuleGeometry(.175, .3, 8, 28), shirt, 0, 1.13, 0); torso.scale.set(1.08, 1, .74);
-  const stripe = put(new THREE.CylinderGeometry(.177, .177, .07, 32, 1, true), white, 0, 1.16, 0); stripe.scale.set(1.08, 1, .74);
-  const hips = put(new THREE.CapsuleGeometry(.165, .08, 6, 24), shorts, 0, .86, 0); hips.scale.set(1.05, 1, .78);
-  put(new THREE.CylinderGeometry(.055, .065, .12, 20), skin, 0, 1.44, 0);
-  const head = new THREE.Group(); head.position.set(0, 1.5, 0); root.add(head);
+  const body = new THREE.Group(); root.add(body);
+  const torso = put(new THREE.CapsuleGeometry(.175, .3, 8, 28), shirt, 0, 1.13, 0, body); torso.scale.set(1.08, 1, .74);
+  const stripe = put(new THREE.CylinderGeometry(.177, .177, .07, 32, 1, true), white, 0, 1.16, 0, body); stripe.scale.set(1.08, 1, .74);
+  const hips = put(new THREE.CapsuleGeometry(.165, .08, 6, 24), shorts, 0, .86, 0, body); hips.scale.set(1.05, 1, .78);
+  put(new THREE.CylinderGeometry(.055, .065, .12, 20), skin, 0, 1.44, 0, body);
+  const head = new THREE.Group(); head.position.set(0, 1.5, 0); body.add(head);
   const skull = put(new THREE.SphereGeometry(.135, 32, 24), skin, 0, .11, 0, head); skull.scale.set(.95, 1.1, 1);
   const cap = put(new THREE.SphereGeometry(.146, 32, 20, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, .135, .012, head); cap.scale.set(.98, 1.05, 1.02); cap.rotation.x = .28;
   for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2, t = put(new THREE.SphereGeometry(.045, 14, 10), hair, Math.sin(a) * .1, .245 - Math.abs(a) * .018, -Math.cos(a) * .085, head); t.scale.set(1, .8, 1); }
@@ -485,31 +512,47 @@ function makePlayer(layer) {
   }
   put(new THREE.SphereGeometry(.017, 14, 10), skin, 0, .075, -.138, head);
   const smile = put(new THREE.TorusGeometry(.036, .0055, 8, 20, Math.PI * .8), eye, 0, .058, -.121, head); smile.rotation.set(.2, 0, Math.PI * 1.1);
-  // Right arm holds the paddle up front, left arm hangs loose
-  limb([.2, 1.32, 0], [.3, 1.13, -.02], .062, shirt); limb([.3, 1.13, -.02], [.29, 1.06, -.3], .042, skin);
-  put(new THREE.SphereGeometry(.052, 16, 12), skin, .29, 1.06, -.33);
-  const bat = makePaddle(); bat.position.set(.29, 1.1, -.345); bat.rotation.set(-.15, 0, .12); root.add(bat);
-  const left = new THREE.Group(); left.position.set(-.2, 1.32, 0); root.add(left);
-  limb([0, 0, 0], [-.07, -.2, 0], .062, shirt, left); limb([-.07, -.2, 0], [-.09, -.45, -.05], .042, skin, left); put(new THREE.SphereGeometry(.05, 16, 12), skin, -.09, -.49, -.06, left);
-  const legs = [-1, 1].map(s => {
-    const g = new THREE.Group(); g.position.set(s * .09, .84, 0); root.add(g);
-    limb([0, 0, 0], [0, -.24, 0], .085, shorts, g); limb([0, -.26, 0], [0, -.66, 0], .05, skin, g);
-    put(new THREE.CylinderGeometry(.056, .056, .1, 18), white, 0, -.7, 0, g);
-    const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), shirt, 0, -.785, -.045, g); shoe.rotation.x = Math.PI / 2;
-    const sole = put(new THREE.CapsuleGeometry(.053, .12, 4, 16), white, 0, -.815, -.045, g); sole.rotation.x = Math.PI / 2; sole.scale.z = .5;
-    return g;
+  // Arms: shoulder and elbow. The right hand holds the paddle
+  const arms = [-1, 1].map(s => {
+    const shoulder = new THREE.Group(), elbow = new THREE.Group();
+    shoulder.position.set(s * .2, 1.32, 0); elbow.position.y = -.22; body.add(shoulder); shoulder.add(elbow);
+    limb([0, 0, 0], [0, -.2, 0], .062, shirt, shoulder); limb([0, 0, 0], [0, -.25, 0], .042, skin, elbow);
+    put(new THREE.SphereGeometry(.052, 16, 12), skin, 0, -.29, 0, elbow);
+    return { shoulder, elbow };
+  });
+  const [left, right] = arms, bat = makePaddle(); bat.position.set(0, -.3, -.035); bat.rotation.x = -1.55; right.elbow.add(bat);
+  const legs = makeLegs(body, .09, .84, .35, .38, (hip, knee, ankle) => {
+    limb([0, 0, 0], [0, -.24, 0], .085, shorts, hip); limb([0, -.2, 0], [0, -.35, 0], .052, skin, hip);
+    limb([0, 0, 0], [0, -.31, 0], .05, skin, knee); put(new THREE.CylinderGeometry(.056, .056, .1, 18), white, 0, -.35, 0, knee);
+    const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), shirt, 0, -.055, -.045, ankle); shoe.rotation.x = Math.PI / 2;
+    const sole = put(new THREE.CapsuleGeometry(.053, .12, 4, 16), white, 0, -.085, -.045, ankle); sole.rotation.x = Math.PI / 2; sole.scale.z = .5;
   });
   const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
-  for (const g of [root, head, left, bat, ...legs]) fuse(g);
+  for (const g of [body, head, bat, ...arms.flatMap(a => [a.shoulder, a.elbow]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])]) fuse(g);
   root.traverse(o => o.layers.set(layer));
+  const was = { x: 0, z: 0, yaw: 0, t: 0 }, go = { f: 0, s: 0, m: 0, r: 0, p: 0 }; let busy = false;
   return {
     root, color: c => shirt.color.set(c),
-    pose(x, z, yaw, pitch, stride, speed) {
+    // Works out the steps from how the player moved since last time. swing: 0 to 1 just after a hit. ready: playing a match
+    pose(x, z, yaw, pitch, swing = 0, ready = false) {
+      const now = performance.now(), dt = Math.max(.001, Math.min(.5, (now - was.t) / 1000)), dx = x - was.x, dz = z - was.z;
+      const spin = Math.atan2(Math.sin(yaw - was.yaw), Math.cos(yaw - was.yaw)) / dt, far = Math.hypot(dx, dz) > .9;    // far: just placed there
+      const k = 1 - Math.exp(-12 * dt), sin = Math.sin(yaw), cos = Math.cos(yaw), lim = v => Math.max(-1, Math.min(1, v));
+      const f = far ? 0 : lim((-sin * dx - cos * dz) / dt / SPEED), d = far ? 0 : lim((cos * dx - sin * dz) / dt / (ready ? 1.6 : SPEED));
+      go.f += (f - go.f) * k; go.s += (d - go.s) * k; go.m += (Math.min(.5, Math.abs(spin) / 5) - go.m) * k; go.r += ((ready ? .38 : 0) - go.r) * k;
+      const amp = Math.min(1, Math.hypot(go.f, go.s) + go.m);
+      go.p += dt * (5 + 5.5 * amp) * Math.min(1, amp * 6);
+      Object.assign(was, { x, z, yaw, t: now });
       root.position.set(x, 0, z); root.rotation.y = yaw; head.rotation.x = pitch * .6;
-      const a = calm ? 0 : Math.sin(stride / 2) * .55 * speed;
-      legs[0].rotation.x = a; legs[1].rotation.x = -a; left.rotation.x = -a * .8;
-    }
+      body.position.y = legs.step(go.p, go.f, go.s, go.m, go.r);
+      const a = Math.sin(go.p) * amp * (go.f < -.2 ? -1 : 1), idle = calm ? 0 : Math.sin(now / 900) * .05, w = ready ? 1 : 0;
+      left.shoulder.rotation.set(a * .75 + idle + w * .35, 0, -.22 - w * .35 - Math.abs(go.s) * .25); left.elbow.rotation.x = .3 + amp * .8 + w * .8;
+      right.shoulder.rotation.set(-a * .45 - idle + .05 + swing * .9, 0, .4 - swing * .5); right.elbow.rotation.x = 1.4 + a * .2 + idle - swing * .45;
+      body.rotation.y = swing * .45 - a * .06;
+      busy = amp > .03 || swing > .03;
+    },
+    moving: () => busy
   };
 }
 
@@ -521,9 +564,12 @@ function makeRobot(dotTex) {
   const put = (geo, mat, x, y, z, to = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
   put(new THREE.CapsuleGeometry(.17, .3, 8, 28), shell, 0, .86, 0);
   put(new THREE.CylinderGeometry(.173, .173, .07, 32), red, 0, .84, 0);
-  put(new THREE.CylinderGeometry(.05, .13, .3, 24), dark, 0, .5, 0);
-  put(new THREE.SphereGeometry(.17, 28, 16, 0, 7, 0, Math.PI / 2), shell, 0, .2, 0).scale.y = 1.1;
-  put(new THREE.CylinderGeometry(.18, .18, .1, 32), dark, 0, .15, 0);
+  put(new THREE.CapsuleGeometry(.1, .1, 6, 24), dark, 0, .6, 0).rotation.z = Math.PI / 2;
+  const legs = makeLegs(body, .1, .58, .25, .25, (hip, knee, ankle) => {
+    put(new THREE.CylinderGeometry(.045, .04, .24, 18), dark, 0, -.12, 0, hip); put(new THREE.SphereGeometry(.055, 18, 14), red, 0, 0, 0, knee);
+    put(new THREE.CylinderGeometry(.04, .055, .22, 18), shell, 0, -.13, 0, knee);
+    const foot = put(new THREE.CapsuleGeometry(.055, .1, 6, 18), red, 0, -.03, .03, ankle); foot.rotation.x = Math.PI / 2; foot.scale.z = .85;
+  });
   put(new THREE.CylinderGeometry(.045, .045, .1, 16), dark, 0, 1.21, 0);
   const head = new THREE.Group(); head.position.y = 1.39; body.add(head);
   const hs = new THREE.Mesh(new THREE.SphereGeometry(.2, 32, 24), shell); hs.scale.set(1.1, .8, .85); head.add(hs);
@@ -553,25 +599,36 @@ function makeRobot(dotTex) {
     x.stroke(); faceTex.needsUpdate = true;
   };
   const bat = makePaddle(); bat.rotation.order = 'YXZ'; root.add(bat);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 14), dark); root.add(arm);
+  const bones = [dark, shell].map(m => { const o = new THREE.Mesh(new THREE.CylinderGeometry(.032, .032, 1, 14), m); root.add(o); return o; });
+  const elbow = new THREE.Mesh(new THREE.SphereGeometry(.045, 18, 14), red); root.add(elbow);
   const joint = new THREE.Mesh(new THREE.SphereGeometry(.052, 18, 14), red); root.add(joint);
   const hand = new THREE.Mesh(new THREE.SphereGeometry(.045, 18, 14), shell); root.add(hand);
-  const rest = put(new THREE.CapsuleGeometry(.032, .26, 6, 14), dark, .23, .85, .03); rest.rotation.z = .25;
+  // The free arm: swings as it steps and flies out on a hit
+  const free = new THREE.Group(), fore = new THREE.Group(); free.position.set(.2, 1.04, .02); fore.position.y = -.2; body.add(free); free.add(fore);
+  put(new THREE.SphereGeometry(.052, 18, 14), red, 0, 0, 0, free); put(new THREE.CylinderGeometry(.032, .032, .2, 14), dark, 0, -.1, 0, free);
+  put(new THREE.SphereGeometry(.045, 18, 14), red, 0, 0, 0, fore); put(new THREE.CylinderGeometry(.032, .032, .2, 14), shell, 0, -.1, 0, fore); put(new THREE.SphereGeometry(.045, 18, 14), shell, 0, -.21, 0, fore);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(.75, .75), new THREE.MeshBasicMaterial({ map: dotTex, transparent: true, opacity: .7, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = .007; body.add(sh);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Vector3(), q = new THREE.Vector3(); let phase = 0, pace = 0;
+  const bone = (m, p, r) => { m.position.copy(p).lerp(r, .5); m.scale.y = p.distanceTo(r); m.quaternion.setFromUnitVectors(up, q.copy(r).sub(p).normalize()); };
   return {
     root, face,
     // x, y, z: where the blade is. swing: 0 to 1 just after a hit
     pose(x, y, z, swing, now, dt) {
       const bx = Math.max(TABLE.x - .95, Math.min(TABLE.x + .95, x + .3)), v = (bx - body.position.x) * (1 - Math.exp(-10 * dt));
-      body.position.set(body.position.x + v, calm ? 0 : Math.sin(now / 420) * .012, .3);
+      pace += (Math.max(-1, Math.min(1, v / dt / 1.1)) - pace) * (1 - Math.exp(-12 * dt)); phase += dt * (5 + 7 * Math.abs(pace)) * Math.min(1, Math.abs(pace) * 6);
+      // Knees bent and bouncing, ready for the next ball
+      const sink = legs.step(phase, 0, pace, Math.abs(pace) * .5, -.3 - (calm ? 0 : Math.sin(now / 210) * .05));
+      body.position.set(body.position.x + v, sink, .3);
+      free.rotation.set(-.35 - swing * .5 + Math.sin(phase) * pace * .5, 0, .35 + swing * .7 + Math.abs(pace) * .3); fore.rotation.x = -.9 + swing * .4;
       body.rotation.z += (Math.max(-.16, Math.min(.16, -v / dt * .09)) - body.rotation.z) * .15;
       head.rotation.y = (x - bx) * .5;
       b.set(x, y - .115, z + swing * .1); hand.position.copy(b);
       bat.position.copy(b); bat.rotation.set(-swing * .35, 0, 0);
-      a.set(body.position.x - .19, 1.04, .32); joint.position.copy(a);
-      const len = a.distanceTo(b); arm.position.copy(a).lerp(b, .5); arm.scale.y = len; arm.quaternion.setFromUnitVectors(up, b.sub(a).normalize());
+      a.set(-.19, 1.04, .02).applyMatrix4((body.updateMatrix(), body.matrix)); joint.position.copy(a);
+      // Elbow hangs down and out, and straightens when the arm has to reach
+      const len = a.distanceTo(b), drop = Math.sqrt(Math.max(0, .29 * .29 - len * len / 4));
+      e.copy(a).lerp(b, .5); e.y -= drop * .9; e.x -= drop * .43; elbow.position.copy(e); bone(bones[0], a, e); bone(bones[1], e, b);
     }
   };
 }
@@ -639,10 +696,12 @@ function draw() {
   const { renderer, scene, camera, mirror, player } = world;
   camera.layers.set(0);
   if (!match) {
-    player.pose(me.x, me.z, me.yaw, me.pitch, bob, Math.min(1, Math.hypot(vel.x, vel.z) / SPEED));
-    mirror.update(renderer, scene, camera, false, pal.on ? [pal.x, pal.z, pal.yaw].map(v => v.toFixed(2)).join() : '');
+    player.pose(me.x, me.z, me.yaw, me.pitch);
+    // Arms and legs keep going a moment after you stop. Standing still, the mirror refreshes about 8 times a second
+    const t = performance.now() | 0;
+    mirror.update(renderer, scene, camera, false, player.moving() || (pal.seen && world.friend.moving()) ? t : t / 125 | 0);
   } else if (match.mirror !== true) {          // too far off to matter in a match, so it is drawn just once
-    match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0, 0, 0); mirror.update(renderer, scene, camera, true);
+    match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0); mirror.update(renderer, scene, camera, true);
   }
   renderer.clear();
   renderer.render(scene, camera);
@@ -651,15 +710,13 @@ function draw() {
 }
 /* ---------- a friend in your basement ---------- */
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, stride: 0, speed: 0 };
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0 };
 function movePal(dt) {
   const f = world.friend; f.root.visible = pal.on && pal.seen; if (!f.root.visible) return;
   const k = 1 - Math.exp(-11 * dt), t = pal.to, px = pal.x, pz = pal.z;
   pal.x += (t.x - px) * k; pal.z += (t.z - pz) * k; pal.pitch += (t.pitch - pal.pitch) * k;
   pal.yaw += Math.atan2(Math.sin(t.yaw - pal.yaw), Math.cos(t.yaw - pal.yaw)) * k;      // the short way round
-  const v = dt ? Math.hypot(pal.x - px, pal.z - pz) / dt : 0;
-  pal.speed += (Math.min(1, v / SPEED) - pal.speed) * k; pal.stride += v * dt * 5;
-  f.pose(pal.x, pal.z, pal.yaw, pal.pitch, pal.stride, pal.speed);
+  pal.swing *= Math.exp(-6 * dt); f.pose(pal.x, pal.z, pal.yaw, pal.pitch, pal.swing, t.duel);
   // No walking through each other
   const dx = me.x - pal.x, dz = me.z - pal.z, d = Math.hypot(dx, dz);
   if (!match && d < .55 && d > .001) { const x = pal.x + dx / d * .55, z = pal.z + dz / d * .55; if (!blocked(x, z)) { me.x = x; me.z = z; } }
@@ -673,24 +730,25 @@ function standBy(t) {
 }
 online.onIn = host => {
   Object.assign(pal, { on: true, seen: false, to: null, host });
-  if (world) { world.player.color(host ? RED : BLUE); world.friend.color(host ? BLUE : RED); }
+  if (world) { world.player.color(host ? RED : BLUE); world.friend.color(host ? BLUE : RED); world.own.userData.sleeve.material.color.set(host ? RED : BLUE); }
   call(host ? 'Your friend is here!' : "You're in!", 2200);
 };
 online.onOut = left => {
-  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; world.player.color(RED); }
+  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; world.player.color(RED); world.own.userData.sleeve.material.color.set(RED); }
   if (left) call('Your friend left', 2200);
 };
 online.onData = m => {
   const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
   const lim = (n, a) => Math.max(-a, Math.min(a, n));
-  pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5) };
+  pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5), duel: m.duel === true };
+  if (m.hits !== pal.hits) { if (pal.seen) pal.swing = 1; pal.hits = m.hits; }
   if (pal.seen) return;
   if (!pal.host && !match) standBy(pal.to);
-  Object.assign(pal, pal.to, { seen: true, stride: 0, speed: 0 });
+  Object.assign(pal, pal.to, { seen: true, swing: 0 });
 };
 setInterval(() => {
   // The one who joined stays unseen until they've been placed next to the other
-  if (pal.on && (pal.host || pal.seen)) online.send(match ? { t: 'at', x: TABLE.x, z: 4.05, yaw: 0, pitch: 0 } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch });
+  if (pal.on && (pal.host || pal.seen)) online.send(match ? { t: 'at', x: match.px - .3, z: match.PZ + .45, yaw: 0, pitch: -.2, duel: true, hits } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, hits });
 }, 66);
 
 let last = 0;
@@ -730,7 +788,7 @@ function frame(now) {
 }
 
 /* ---------- the match ---------- */
-let match = null, swing = 0, botSwing = 0, camX = 0, callTimer;
+let match = null, hits = 0, swing = 0, botSwing = 0, camX = 0, callTimer;
 const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE ? new THREE.Vector3() : null;
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
 const MINS = [3, 5, 10], KEY = 'pong-duels-record';
@@ -751,7 +809,7 @@ function startMatch(from) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
         sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
-      if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') swing = 1; else botSwing = 1; world.robot.face(level); }
+      if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') { swing = 1; hits++; } else botSwing = 1; world.robot.face(level); }
       if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call("Bot's serve", 800); }
       if (type === 'point') {
         call(why === 'out' ? (who === 'you' ? 'Bot hit it out!' : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : "Bot's point");
@@ -764,7 +822,7 @@ function startMatch(from) {
   Object.assign(pad, { id: null, up: 0 }); swing = botSwing = 0; camX = 0;
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
-  for (const o of [world.ball, world.dot, world.robot.root]) o.visible = true;
+  for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = true;
   for (const g of world.signs) g.visible = false;
   $('tip').textContent = touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power';
   $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000);
@@ -772,7 +830,7 @@ function startMatch(from) {
 }
 function endMatch() {
   match = null; document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
-  for (const o of [world.ball, world.dot, world.robot.root]) o.visible = false;
+  for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false;
   for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
@@ -790,6 +848,15 @@ function finish() {
   const line = $('overBoard').textContent;
   board.add(won ? 'w' : draw ? 'd' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
   $('call').classList.remove('on'); $('over').showModal();
+}
+const armA = tmp && new THREE.Vector3(), armB = tmp && new THREE.Vector3(), armC = tmp && new THREE.Vector3(), UP = tmp && new THREE.Vector3(0, 1, 0);
+function moveOwnArm(p) {
+  const { fist, fore, sleeve } = world.own.userData;
+  const lay = (m, from, to) => { m.position.copy(from).lerp(to, .5); m.scale.y = from.distanceTo(to); m.quaternion.setFromUnitVectors(UP, tmp.copy(from).sub(to).normalize()); };
+  armA.set(0, -.03, 0).applyEuler(p.rotation).add(p.position); fist.position.copy(armA);
+  // The shoulder stays by your side; the elbow sits between it and the hand, low and outside
+  armC.set(.24, -.42, .02); armB.copy(armA).lerp(armC, .52); armB.x += .07; armB.y -= .1;
+  lay(fore, armB, armA); lay(sleeve, armC, armB);
 }
 function duel(dt, now) {
   const m = match, { camera: c, paddle: p, ball, dot, robot } = world;
@@ -809,6 +876,7 @@ function duel(dt, now) {
   p.rotation.set(.27 - swing * .5, -.1, Math.max(-.5, Math.min(.5, .25 - (m.px - TABLE.x) * .35 - m.pvx * .06)));
   tmp.set(0, .118, 0).applyEuler(p.rotation);
   const w = new THREE.Vector3(px, m.py, m.PZ + .02 - swing * .12); c.worldToLocal(w); p.position.copy(w).sub(tmp);
+  moveOwnArm(p);
   const b = m.ball; ball.position.set(b.x, b.y, b.z); ball.layers.set(b.z > m.PZ - .1 && m.phase !== 'serve' ? 1 : 0);
   if (m.phase === 'serve' || m.phase === 'ready') ball.layers.set(1);
   if (b.z < 1) ball.layers.set(0);
