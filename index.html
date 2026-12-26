@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-024333">
+<meta name="version" content="20261226-025156">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pong Duels">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV playing classic pong and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a code and password; online matches are not ready yet. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
+<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV playing classic pong and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a name and password; online matches are not ready yet. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@800&display=swap">
 <style>
 :root{--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);color-scheme:only light;--red:#d9161f;--line:#e8414a;--deep:#8c0910;--white:#fff}
@@ -67,21 +67,19 @@ dialog button,dialog button:hover,dialog button:active{font:inherit;color:#e3c6c
 dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-height:560px) and (min-width:560px){dialog{max-width:680px;padding:18px 22px;border-radius:26px}dialog h2{font-size:26px}#sets{grid-template-columns:1fr 1fr;gap:22px;margin:14px 0}.seg button{min-height:44px;font-size:16px}dialog p{font-size:14px;margin-top:7px}.seg{margin-top:7px}.go,.go:hover,.go:active{min-height:48px}}
 /* Online panel. Sits at the top so the phone keyboard doesn't cover it */
-#net{margin:0 auto;max-width:560px}
+#net{margin:0 auto;max-width:600px}
 #net [data-step]{margin-top:16px}#net [hidden]{display:none}
 #net label{display:block;margin-bottom:8px;font-size:18px}
 .ask{display:flex;gap:10px}
 .ask input{flex:1;min-width:0;height:52px;padding:0 18px;border:3px solid transparent;border-radius:18px;background:#200b0e;color:#fff;font:800 20px/1 Nunito,system-ui,sans-serif;-webkit-user-select:text;user-select:text;outline:0}
 .ask input:focus{border-color:#ee3b45}.ask input::placeholder{color:#b98f8c;opacity:1}
-#code{letter-spacing:.14em}#code::placeholder{letter-spacing:0}
 .ask .go,.ask .go:hover,.ask .go:active{width:auto;min-height:52px;padding:0 26px;font-size:19px}
 #net .go:disabled{opacity:.55;cursor:default}
 #net .alt,#net .alt:hover,#net .alt:active{min-height:46px;margin-top:12px;padding:0 20px;border-radius:23px;background:#200b0e;color:#fff;font-size:17px}
 #netMsg{min-height:1.3em;font-size:16px}#netMsg.bad{color:#ffb35c}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pair div{padding:10px 18px;border-radius:18px;background:#200b0e;color:#e3c6c3;font-size:16px;min-width:0}
-.pair b{display:block;color:#fff;font:400 30px/1.2 "Lilita One","Arial Black",sans-serif;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-#myCode{letter-spacing:.1em}
+.pair b{display:block;color:#fff;font:400 26px/1.2 "Lilita One","Arial Black",sans-serif;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 /* During a match */
 #score{position:absolute;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);display:none;align-items:center;gap:14px;padding:0 18px;height:48px;border-radius:14px;background:#35161aee;font-size:21px}
 #score b{font-weight:400}#score i{font-style:normal;font-size:28px;margin:0 3px}
@@ -151,13 +149,13 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="go" class="go" type="button">Start match</button>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<!-- Online table: search a room code and type its password, or make a room. online.js runs it -->
+<!-- Online table: search a room name and type its password, or make a room. online.js runs it -->
 <dialog id="net" aria-labelledby="netT">
   <header><h2 id="netT">Online</h2>
     <button id="netShut" class="shut" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 2l14 14M16 2L2 16"/></svg></button></header>
   <div data-step="home">
-    <form id="fSearch"><label for="code">Search a room code</label>
-      <div class="ask"><input id="code" type="text" placeholder="Room code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"><button class="go" type="submit">Search</button></div></form>
+    <form id="fSearch"><label for="name">Search a room name</label>
+      <div class="ask"><input id="name" type="text" placeholder="Room name" maxlength="16" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"><button class="go" type="submit">Search</button></div></form>
     <button id="toMake" class="alt" type="button">Make a room</button>
   </div>
   <div data-step="pass" hidden>
@@ -166,13 +164,13 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <button class="alt home" type="button">Back</button>
   </div>
   <div data-step="make" hidden>
-    <form id="fMake"><label for="newPass">Pick a password for your room</label>
-      <div class="ask"><input id="newPass" type="text" placeholder="Password" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">Make room</button></div></form>
-    <p>Make one up. Don't use a password from a real account.</p>
+    <form id="fMake"><label for="newName">Name your room and pick a password</label>
+      <div class="ask"><input id="newName" type="text" placeholder="Room name" maxlength="16" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"><input id="newPass" type="text" aria-label="Password" placeholder="Password" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">Make room</button></div></form>
+    <p>Don't use your full name or a password from a real account.</p>
     <button class="alt home" type="button">Back</button>
   </div>
   <div data-step="host" hidden>
-    <div class="pair"><div>Room code<b id="myCode"></b></div><div>Password<b id="myPass"></b></div></div>
+    <div class="pair"><div>Room name<b id="myName"></b></div><div>Password<b id="myPass"></b></div></div>
     <p>Send both to your friend and keep the game open.</p>
     <button class="alt home" type="button">Close room</button>
   </div>
@@ -192,11 +190,11 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-024333"></script>
-<script src="board.js?v=20261226-024333"></script>
-<script src="sound.js?v=20261226-024333"></script>
-<script src="game.js?v=20261226-024333"></script>
-<script src="online.js?v=20261226-024333"></script>
-<script src="update.js?v=20261226-024333"></script>
+<script src="match.js?v=20261226-025156"></script>
+<script src="board.js?v=20261226-025156"></script>
+<script src="sound.js?v=20261226-025156"></script>
+<script src="game.js?v=20261226-025156"></script>
+<script src="online.js?v=20261226-025156"></script>
+<script src="update.js?v=20261226-025156"></script>
 </body>
 </html>

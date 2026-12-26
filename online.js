@@ -1,12 +1,20 @@
-/* Online rooms. One player makes a room (code + password), the other searches the code and types the password.
+/* Online rooms. One player makes a room (name + password), the other searches the name and types the password.
    The two phones are introduced by the free PeerJS service and then talk straight to each other.
    The password only travels over that direct, encrypted link: the service never sees it.
    For now this stops once both players are in the room. */
 {
   const $ = id => document.getElementById(id), box = $('net');
-  const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', SIZE = 5, TRIES = 5;   // no 0/O or 1/I/L mix-ups
-  const idOf = code => 'pong-duels-room-' + code.toLowerCase();
-  let peer = null, link = null, room = null, wait = 0, beat = 0, heard = 0, run = 0;   // room: { code, pass } if you made it
+  const TRIES = 5;
+  const tidy = s => s.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  // Capitals don't matter. The service only takes plain letters and digits, so the name is spelled out as numbers
+  const idOf = name => 'pong-duels-name-' + Array.from(new TextEncoder().encode(name.toLowerCase()), b => b.toString(16).padStart(2, '0')).join('');
+  // Lets this phone take its own room name back after the game was closed, instead of hearing "taken"
+  const mineKey = () => {
+    let k = null; try { k = localStorage.getItem('pong-duels-key'); } catch {}
+    if (!k) { k = Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join(''); try { localStorage.setItem('pong-duels-key', k); } catch {} }
+    return k;
+  };
+  let peer = null, link = null, room = null, wait = 0, beat = 0, heard = 0, run = 0;   // room: { name, pass } if you made it
 
   const show = name => { for (const s of box.querySelectorAll('[data-step]')) s.hidden = s.dataset.step !== name; };
   const say = (text = '', bad = false) => { $('netMsg').textContent = text; $('netMsg').classList.toggle('bad', bad); };
@@ -53,28 +61,27 @@
     });
     conn.on('close', () => lost(conn));
   }
-  async function make(pass) {
+  async function make(name, pass) {
     drop(); const mine = run; busy(true); say('Making your room…');
     try { await load(); } catch { if (mine === run) { busy(false); say("Couldn't load the online part. Check your connection.", true); } return; }
     if (mine !== run) return;
-    const code = Array.from(crypto.getRandomValues(new Uint32Array(SIZE)), n => LETTERS[n % LETTERS.length]).join('');
-    const p = peer = new Peer(idOf(code), { debug: 0 });
+    const p = peer = new Peer(idOf(name), { debug: 0, token: mineKey() });
     wait = setTimeout(() => { if (mine === run) { drop(); say("Couldn't reach the online service. Try again.", true); } }, 15000);
     p.on('open', () => {
       if (mine !== run || room) return;
-      clearTimeout(wait); room = { code, pass }; busy(false);
-      $('myCode').textContent = code; $('myPass').textContent = pass; show('host'); say('Waiting for your friend…');
+      clearTimeout(wait); room = { name, pass }; busy(false);
+      $('myName').textContent = name; $('myPass').textContent = pass; show('host'); say('Waiting for your friend…');
     });
     p.on('connection', greet);
     p.on('disconnected', () => setTimeout(() => { if (mine === run && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
     p.on('error', e => {
       if (mine !== run) return;
-      if (!room && e.type === 'unavailable-id') { make(pass); return; }        // that code is taken: roll another
+      if (!room && e.type === 'unavailable-id') { drop(); say('The name ' + name + ' is taken. Pick another one.', true); return; }
       if (!room) { drop(); say("Couldn't reach the online service. Try again.", true); }
       else if (p.destroyed) home('Your room closed. Make a new one.', true);
     });
   }
-  // Leaving to text a friend the code cuts the phone off from the service, so check back in on return
+  // Leaving to text a friend the name cuts the phone off from the service, so check back in on return
   let hid = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { hid = Date.now(); return; }
@@ -83,29 +90,29 @@
   });
 
   /* ----- searching for one ----- */
-  async function search(code) {
-    drop(); const mine = run; busy(true); say('Searching for ' + code + '…');
-    const fail = text => { if (mine === run) { home(text, true); $('code').value = code; } };
+  async function search(name) {
+    drop(); const mine = run; busy(true); say('Searching for ' + name + '…');
+    const fail = text => { if (mine === run) { home(text, true); $('name').value = name; } };
     try { await load(); } catch { fail("Couldn't load the online part. Check your connection."); return; }
     if (mine !== run) return;
     let reached = false;
     const p = peer = new Peer({ debug: 0 });
-    wait = setTimeout(() => fail(reached ? "Room " + code + " isn't answering. Ask your friend to keep the game open on their screen." : "Couldn't reach the online service. Try again."), 15000);
-    p.on('error', e => fail(e.type === 'peer-unavailable' ? 'No room with the code ' + code + '.' : "Couldn't connect. Try again."));
+    wait = setTimeout(() => fail(reached ? "Room " + name + " isn't answering. Ask your friend to keep the game open on their screen." : "Couldn't reach the online service. Try again."), 15000);
+    p.on('error', e => fail(e.type === 'peer-unavailable' ? 'No room named ' + name + '.' : "Couldn't connect. Try again."));
     p.on('open', () => {
       if (mine !== run) return;
-      reached = true; const conn = p.connect(idOf(code), { reliable: true });
+      reached = true; const conn = p.connect(idOf(name), { reliable: true });
       let inside = false, out = false;
       conn.on('data', m => {
         if (mine !== run || !m || typeof m !== 'object') return;
-        if (m.t === 'lock') { clearTimeout(wait); busy(false); $('found').textContent = code; $('pass').value = ''; show('pass'); say(); ask = pass => conn.send({ t: 'pass', pass }); }
-        else if (m.t === 'full') fail('Room ' + code + ' is already full.');
+        if (m.t === 'lock') { clearTimeout(wait); busy(false); $('found').textContent = name; $('pass').value = ''; show('pass'); say(); ask = pass => conn.send({ t: 'pass', pass }); }
+        else if (m.t === 'full') fail('Room ' + name + ' is already full.');
         else if (m.t === 'no') {
           busy(false); $('pass').value = ''; out = m.left <= 0;
-          if (out) fail('Too many wrong passwords. Search the code to try again.');
+          if (out) fail('Too many wrong passwords. Search the room to try again.');
           else say('Wrong password. ' + m.left + (m.left === 1 ? ' try left.' : ' tries left.'), true);
         }
-        else if (m.t === 'in') { inside = true; joined(conn, "You're in room " + code + '.'); }
+        else if (m.t === 'in') { inside = true; joined(conn, "You're in room " + name + '.'); }
         else if (inside) heard = Date.now();
       });
       conn.on('close', () => { if (inside) lost(conn); else if (!out) fail('The room closed.'); });
@@ -114,20 +121,19 @@
   let ask = () => {};
 
   /* ----- the panel ----- */
-  $('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, SIZE); });
   const form = (id, f) => $(id).addEventListener('submit', e => { e.preventDefault(); f(); });
   form('fSearch', () => {
-    const code = $('code').value;
-    if (code.length < SIZE) { say('Room codes have ' + SIZE + ' letters and numbers.', true); return; }
-    $('code').blur(); search(code);
+    const name = tidy($('name').value); if (!name) { say('Type the name of the room.', true); return; }
+    $('name').blur(); search(name);
   });
   form('fPass', () => {
     const pass = $('pass').value.trim(); if (!pass) { say('Type the password your friend gave you.', true); return; }
     $('pass').blur(); busy(true); say('Checking…'); ask(pass);
   });
   form('fMake', () => {
-    const pass = $('newPass').value.trim(); if (!pass) { say('Pick a password first.', true); return; }
-    $('newPass').blur(); make(pass);
+    const name = tidy($('newName').value), pass = $('newPass').value.trim();
+    if (!name || !pass) { say(name ? 'Pick a password too.' : 'Pick a name for your room.', true); $(name ? 'newPass' : 'newName').focus(); return; }
+    document.activeElement?.blur(); make(name, pass);
   });
   $('toMake').addEventListener('click', () => { drop(); show('make'); say(); });
   for (const b of box.querySelectorAll('.home')) b.addEventListener('click', () => home());
