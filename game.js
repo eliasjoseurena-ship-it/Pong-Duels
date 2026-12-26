@@ -1486,6 +1486,8 @@ $('mic').addEventListener('click', async () => {
 });
 $('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElement.focus({ preventScroll: true }); });
 
+// Banned players get a sign instead of the game. Reloading ends whatever they were in the middle of: match, room and mic
+document.body.classList.toggle('banned', !!board.banned?.()); board.onBan?.(() => location.reload());
 board.connect();
 
 // Keep your spot when a new version of the page loads

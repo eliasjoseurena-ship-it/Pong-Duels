@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-201957">
+<meta name="version" content="20261226-203542">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -158,6 +158,10 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-height:560px){#over{padding:14px 22px}#over #final{font-size:44px;margin:6px 0 2px}#over p{margin-top:2px}#over .go{margin-top:8px;min-height:46px}#leave{margin-top:2px}}
 /* Sideways only: phones and tablets held upright get this instead of the game */
 #turn{display:none;position:fixed;inset:0;z-index:9;background:var(--red);flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:32px;text-align:center;font-size:30px;line-height:1.15}
+/* Banned players get this instead of the game */
+#banned{display:none;position:fixed;inset:0;z-index:10;background:var(--red);flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px;text-align:center;font-size:40px;line-height:1.15}
+#banned small{font:700 17px/1.4 Nunito,sans-serif}
+body.banned>:not(#banned){display:none!important}body.banned #banned{display:flex}
 #turn svg{width:130px;height:130px;animation:tip 2.4s ease-in-out infinite}
 @keyframes tip{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media(orientation:portrait) and (pointer:coarse){#turn{display:flex}dialog{visibility:hidden}dialog::backdrop{background:none}}
@@ -168,6 +172,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body>
+<div id="banned" role="alert">You're banned<small>You can't play Pong Duels anymore.</small></div>
 <main>
   <div>
     <h1><span>Pong</span> <span>Duels</span></h1>
@@ -309,15 +314,15 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-201957"></script>
-<script src="names.js?v=20261226-201957"></script>
-<script src="board.js?v=20261226-201957"></script>
-<script src="sound.js?v=20261226-201957"></script>
-<script src="themes.js?v=20261226-201957"></script>
-<script src="paddles.js?v=20261226-201957"></script>
-<script src="online.js?v=20261226-201957"></script>
-<script src="voice.js?v=20261226-201957"></script>
-<script src="game.js?v=20261226-201957"></script>
-<script src="update.js?v=20261226-201957"></script>
+<script src="match.js?v=20261226-203542"></script>
+<script src="names.js?v=20261226-203542"></script>
+<script src="board.js?v=20261226-203542"></script>
+<script src="sound.js?v=20261226-203542"></script>
+<script src="themes.js?v=20261226-203542"></script>
+<script src="paddles.js?v=20261226-203542"></script>
+<script src="online.js?v=20261226-203542"></script>
+<script src="voice.js?v=20261226-203542"></script>
+<script src="game.js?v=20261226-203542"></script>
+<script src="update.js?v=20261226-203542"></script>
 </body>
 </html>
