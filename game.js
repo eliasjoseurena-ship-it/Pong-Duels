@@ -263,7 +263,9 @@ function build() {
     // Name plate
     const plate = tex(768, 160, () => {}), write = () => {
       const c = plate.image.getContext('2d'); c.fillStyle = '#d2232c'; c.fillRect(0, 0, 768, 160);
-      c.font = '112px "Lilita One", "Arial Black", Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('Developer', 384, 86, 720); plate.needsUpdate = true;
+      c.font = '112px "Lilita One", "Arial Black", Impact, sans-serif'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+      const t = c.measureText(OWNER.name).width, left = 384 - (t + 124) / 2; c.fillText(OWNER.name, left, 86);
+      c.save(); c.translate(left + t + 76, 80); c.scale(2.2, 2.2); tick(c, 0, 0); c.restore(); plate.needsUpdate = true;
     };
     write(); document.fonts?.load('112px "Lilita One"').then(write, () => {});
     box(.8, .175, .03, wood, x, 2.2, back + .015);
