@@ -22,6 +22,7 @@ const CUTS = ['Short', 'Long', 'Curly', 'Bald'], WEARS = ['Headband', 'Cap', 'No
 // Each pick is a position in the lists above. null: not picked yet
 const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2 };
 const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 4, hat: 10, wear: 3, skin: 6 };
+const DEVELOPER = { shirt: 8, shorts: 8, shoes: 1, hair: 1, cut: 2, hat: 9, wear: 2, skin: 2 };     // the character in the portrait on the TV wall
 const tidyStyle = s => Object.fromEntries(Object.keys(STYLE).map(k => [k, Number.isInteger(s?.[k]) && s[k] >= 0 && s[k] < SIZES[k] ? s[k] : STYLE[k]]));
 const STYLE_KEY = 'pong-duels-style';
 let style = { ...STYLE }; try { style = tidyStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); } catch {}
@@ -253,6 +254,21 @@ function build() {
   box(1.27, 2.07, .04, wood, 2.75, 1.12, back + .02);
   scene.add(mirror.mesh);
   const player = makePlayer(2); scene.add(player.root);
+
+  /* ----- life-size portrait of the developer, to the left of the TV ----- */
+  {
+    const x = -1.95, w = 1, h = 1.92, y = .11 + h / 2;
+    box(w + .1, h + .1, .04, wood, x, y, back + .02);
+    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: takePortrait(renderer, w, h), color: '#e6dccb', toneMapped: false }), x, y, back + .045, false);
+    // Name plate
+    const plate = tex(768, 160, () => {}), write = () => {
+      const c = plate.image.getContext('2d'); c.fillStyle = '#d2232c'; c.fillRect(0, 0, 768, 160);
+      c.font = '112px "Lilita One", "Arial Black", Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('Developer', 384, 86, 720); plate.needsUpdate = true;
+    };
+    write(); document.fonts?.load('112px "Lilita One"').then(write, () => {});
+    box(.8, .175, .03, wood, x, 2.2, back + .015);
+    add(new THREE.PlaneGeometry(.768, .16), new THREE.MeshBasicMaterial({ map: plate, color: '#e6dccb', toneMapped: false }), x, 2.2, back + .035, false);
+  }
   // Your own arm in a match: reaches in from the lower right and follows the paddle
   const own = new THREE.Group(), ownBone = (color, w1, w2) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(w1, w2, 1, 20), new THREE.MeshLambertMaterial({ color })); own.add(m); return m; };
   const fist = new THREE.Mesh(new THREE.SphereGeometry(.036, 20, 16), new THREE.MeshLambertMaterial({ color: '#c98d63' })); fist.scale.set(1, 1.1, .95); own.add(fist);
@@ -450,6 +466,22 @@ function makePaddle() {
     x.drawImage(grain.image, 0, 0, w, h); x.fillStyle = '#2c1a10'; x.fillRect(96, 0, 64, h); x.fillStyle = '#7d1f17'; x.fillRect(102, 0, 52, h);
   }) }));
   return g;
+}
+
+/* ---------- portrait ---------- */
+// Photographs a player once, w by h metres, and hands back the picture. Used while the room is being built
+function takePortrait(renderer, w, h) {
+  const set = new THREE.Scene(), who = makePlayer(0), cam = new THREE.OrthographicCamera(-w / 2, w / 2, h - .05, -.05, .1, 6);
+  const wall = document.createElement('canvas'); wall.width = 8; wall.height = 256;
+  const c = wall.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#f0555c'); g.addColorStop(1, '#8c0910'); c.fillStyle = g; c.fillRect(0, 0, 8, 256);
+  set.background = new THREE.CanvasTexture(wall); set.background.colorSpace = THREE.SRGBColorSpace;
+  who.wear(DEVELOPER, RED); who.pose(0, 0, Math.PI, 0); set.add(who.root); cam.position.z = 3;
+  const sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.set(-1.5, 2.5, 3); set.add(sun, new THREE.HemisphereLight('#ffffff', '#c98d63', 1.9));
+  const pic = document.createElement('canvas'); pic.width = 640; pic.height = Math.round(640 * h / w);
+  renderer.setSize(pic.width, pic.height, false); renderer.clear(); renderer.render(set, cam);
+  pic.getContext('2d').drawImage(renderer.domElement, 0, 0, pic.width, pic.height);      // straight away, before the browser clears it
+  set.background.dispose(); who.root.traverse(o => o.geometry?.dispose());
+  const t = new THREE.CanvasTexture(pic); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 /* ---------- mirror ---------- */
