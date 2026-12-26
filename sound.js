@@ -1,6 +1,6 @@
 /* Ball sounds, made in code: no audio files. Browsers only allow sound after a tap, so wake() runs from one. */
 const sound = (() => {
-  let ctx = null, noise = null;
+  let ctx = null, noise = null, level = 1;       // level: the volume from Settings, 0 to 1
   function wake() {
     try {
       if (!ctx) {
@@ -20,8 +20,8 @@ const sound = (() => {
   };
   // far: 0 at your end to 1 at the bot's end. pan: -1 left to 1 right. force: 0 to 1
   function play(kind, { far = 0, pan = 0, force = 1 } = {}) {
-    if (!ctx || ctx.state !== 'running') return;
-    const k = KINDS[kind], t = ctx.currentTime, vary = .95 + Math.random() * .1, vol = k.gain * force * (1 - far * .5);
+    if (!ctx || ctx.state !== 'running' || !level) return;
+    const k = KINDS[kind], t = ctx.currentTime, vary = .95 + Math.random() * .1, vol = level * k.gain * force * (1 - far * .5);
     const out = ctx.createGain(); let end = out;
     out.gain.setValueAtTime(vol, t); out.gain.exponentialRampToValueAtTime(.0005, t + k.len);
     if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-.7, Math.min(.7, pan)); out.connect(end); }
@@ -34,5 +34,5 @@ const sound = (() => {
     g.gain.setValueAtTime(k.hiss, t); g.gain.exponentialRampToValueAtTime(.001, t + k.len * .5);
     n.connect(f).connect(g).connect(out); n.start(t); n.stop(t + k.len);
   }
-  return { wake, play };
+  return { wake, play, volume: v => { level = v; } };
 })();

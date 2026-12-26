@@ -9,6 +9,16 @@ const ONLINE_X = 1.7;                       // the second table. The Bot table i
 const SOFFIT_W = 1.1, SOFFIT_H = 2.15;      // lowered ceiling along the left wall
 const EYE = 1.6, SPEED = 2.6, BODY = 0.28;
 
+// Settings from the main menu, kept on this device. look, paddle: 1 is normal speed. graphics: 0 auto, 1 sharp, 2 fast
+const NORMAL = { volume: 1, look: 1, paddle: 1, fov: 62, graphics: 0, bob: !calm, invert: false, names: true };
+const RANGES = { volume: [0, 1], look: [.4, 2.5], paddle: [.5, 2], fov: [50, 90], graphics: [0, 2] }, SET_KEY = 'pong-duels-settings';
+const set = { ...NORMAL };
+try {
+  const s = JSON.parse(localStorage.getItem(SET_KEY)) || {};
+  for (const k in NORMAL) if (typeof s[k] === typeof NORMAL[k] && (!RANGES[k] || (s[k] >= RANGES[k][0] && s[k] <= RANGES[k][1]))) set[k] = s[k];
+  if (![0, 1, 2].includes(set.graphics)) set.graphics = 0;
+} catch {}
+
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
 let world = null, playing = false;
@@ -801,6 +811,7 @@ const blocked = (x, z) =>
   solids.some(([a, b, c, d]) => Math.hypot(x - Math.max(a, Math.min(b, x)), z - Math.max(c, Math.min(d, z))) < BODY);
 const sway = { x: 0, y: 0 };
 const turn = (dx, dy, k) => {
+  k *= set.look; if (set.invert) dy = -dy;
   sway.x = Math.max(-.12, Math.min(.12, sway.x + dx * k * .35)); sway.y = Math.max(-.12, Math.min(.12, sway.y + dy * k * .35));
   me.yaw -= dx * k; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - dy * k));
 };
@@ -816,17 +827,20 @@ function walk(dt) {
   if (!blocked(me.x, me.z + vel.z * dt)) me.z += vel.z * dt; else vel.z = 0;
   const v = Math.hypot(vel.x, vel.z); bob += v * dt * 5;
   const c = world.camera;
-  c.position.set(me.x, EYE + (calm ? 0 : Math.sin(bob) * .018 * v / SPEED), me.z);
+  c.position.set(me.x, EYE + (!set.bob ? 0 : Math.sin(bob) * .018 * v / SPEED), me.z);
   c.rotation.set(me.pitch, me.yaw, 0);
   // Paddle sits at the lower right, trails a little behind your look, and bobs as you walk
-  if (calm) sway.x = sway.y = 0; else { const k = Math.exp(-9 * dt); sway.x *= k; sway.y *= k; }
-  const amp = calm ? 0 : v / SPEED, D = .4, half = D * Math.tan(c.fov * Math.PI / 360);
+  if (!set.bob) sway.x = sway.y = 0; else { const k = Math.exp(-9 * dt); sway.x *= k; sway.y *= k; }
+  const amp = !set.bob ? 0 : v / SPEED, D = .4, half = D * Math.tan(c.fov * Math.PI / 360);
   world.paddle.position.set(Math.min(.245, half * c.aspect * .74) - sway.x * .25 + Math.cos(bob / 2) * .006 * amp, -half * .84 + sway.y * .25 + Math.sin(bob) * .005 * amp, -D);
   world.paddle.rotation.set(-.22 + sway.y, -.3 - sway.x, .34 - sway.x * .8);
 }
 function draw() {
   const { renderer, scene, camera, mirror, player } = world;
   camera.layers.set(0);
+  // The field of view setting is for walking around. Matches and the customize view are framed for the normal one
+  const fov = innerWidth < innerHeight ? 74 : match || $('dress').open ? NORMAL.fov : set.fov;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if ($('dress').open && !match) {              // customizing: look at your character in front of the clothes rack, right of the panel
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
     player.pose(2.75, RACK_Z, Math.PI / 2 + Math.sin(performance.now() / 1400) * .55, 0);
@@ -878,8 +892,8 @@ function dress() {
   const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
   world.friend.wear(pal.style, guest ? RED : BLUE);
-  if (board.name) world.player.tag.set(board.name(), board.owner());
-  world.friend.tag.set(pal.name, pal.own);
+  if (board.name) world.player.tag.set(set.names && board.name(), board.owner());
+  world.friend.tag.set(set.names && pal.name, pal.own);
 }
 function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
 // Puts both of you in a match. ask: you pressed it, so tell the other phone
@@ -1093,7 +1107,7 @@ function padMove(e) {
   const mouse = e.pointerType === 'mouse';
   if (!mouse && e.pointerId !== pad.id) return;
   const dx = e.clientX - pad.x, dy = e.clientY - pad.y, dt = Math.max(4, e.timeStamp - pad.t) / 1000;
-  if (mouse) match.aim = TABLE.x + (e.clientX / innerWidth - .5) * 2.3; else match.aim += dx / innerHeight * 1.5;
+  if (mouse) match.aim = TABLE.x + (e.clientX / innerWidth - .5) * 2.3 * set.paddle; else match.aim += dx / innerHeight * 1.5 * set.paddle;
   pad.moved += Math.hypot(dx, dy);
   const v = -dy / innerHeight / dt; if (v > pad.up && dt < .2) pad.up += (v - pad.up) * .5;
   Object.assign(pad, { x: e.clientX, y: e.clientY, t: e.timeStamp });
@@ -1134,16 +1148,24 @@ function controls(cv) {
   document.addEventListener('mousemove', e => { if (playing && !match && document.pointerLockElement === cv) turn(e.movementX, e.movementY, .0022); });
   addEventListener('keydown', e => { if (playing && !document.querySelector('dialog[open]') && MOVE.includes(e.code) && !e.ctrlKey && !e.metaKey) { keys.add(e.code); e.preventDefault(); }
     if (match && e.code === 'Space' && e.target === cv) { match.serve(); e.preventDefault(); } });
+  // E does whatever the button in the corner does
+  addEventListener('keydown', e => {
+    if (e.code !== 'KeyE' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || match || document.querySelector('dialog[open]') || !$('match').classList.contains('near')) return;
+    e.preventDefault(); $('match').click();
+  });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   return lock;
 }
 
 let lock, tipTimer;
+document.body.classList.toggle('pc', !touch);
+// Back to the game after a panel closes. On a computer the mouse goes straight back to looking around
+function resume() { if (!world) return; world.renderer.domElement.focus({ preventScroll: true }); if (playing && !match && !touch && !document.querySelector('dialog[open]')) lock(); }
 function start(fromClick) {
   if (playing) return;
   try {
-    if (!world) { world = build(); lock = controls(world.renderer.domElement); dress(); }
+    if (!world) { world = build(); lock = controls(world.renderer.domElement); dress(); sharpness(); }
   } catch (err) {
     console.error(err);
     $('msg').textContent = window.THREE ? "This browser couldn't start 3D graphics." : "The 3D engine didn't load. Check your connection and reload.";
@@ -1153,13 +1175,13 @@ function start(fromClick) {
   playing = true; last = performance.now(); document.body.classList.add('playing');
   world.renderer.domElement.focus({ preventScroll: true });
   if (fromClick && !touch) lock();
-  $('tip').textContent = touch ? 'Drag on the left to walk, on the right to look' : 'WASD or arrow keys to walk, mouse to look, Esc to free the mouse';
+  $('tip').textContent = touch ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, mouse to look, E to interact, Esc to free the mouse';
   $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 7000);
   requestAnimationFrame(frame);
 }
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
 $('back').addEventListener('click', () => {
-  if (match) { endMatch(); world.renderer.domElement.focus({ preventScroll: true }); return; }
+  if (match) { endMatch(); resume(); return; }
   playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
 });
 
@@ -1188,7 +1210,7 @@ for (const row of ['goal', 'level']) $(row).addEventListener('click', e => {
 $('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch(); });
 $('again').addEventListener('click', () => { sound.wake(); if (match?.remote) startDuo(true); else { $('over').close('again'); startMatch(); } });
 $('leave').addEventListener('click', () => $('over').close());
-$('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; world.renderer.domElement.focus({ preventScroll: true }); });
+$('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; resume(); });
 showRecord(); showLevel();
 // Turning the phone drops any finger that was steering
 matchMedia('(orientation: portrait)').addEventListener('change', () => {
@@ -1227,7 +1249,32 @@ $('fCode').addEventListener('submit', async e => {
 $('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); dress(); sayName(); });
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
-for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
+for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', resume);
+
+/* ---------- settings, from the main menu ---------- */
+const SLIDERS = { volume: v => v ? Math.round(v * 100) + '%' : 'Off', look: v => Math.round(v * 100) + '%', paddle: v => Math.round(v * 100) + '%', fov: v => v + '\u00b0' };
+function sharpness() {
+  if (!world) return;
+  const d = devicePixelRatio; Object.assign(pace, { n: 0, sum: 0, before: 0, ratio: 0, done: set.graphics !== 0 });
+  world.renderer.setPixelRatio([Math.min(d, 1.75), Math.max(1.5, Math.min(d, 2.5)), Math.min(d, 1) * .8][set.graphics]);
+}
+function showSettings() {
+  for (const k in SLIDERS) { const i = $('s-' + k); i.value = set[k]; const t = SLIDERS[k](set[k]); i.setAttribute('aria-valuetext', t); $('v-' + k).textContent = t; }
+  for (const k of ['bob', 'invert', 'names']) $('s-' + k).checked = set[k];
+  [...$('s-graphics').children].forEach((b, i) => b.setAttribute('aria-pressed', i === set.graphics));
+}
+function change(o) {
+  const g = set.graphics; Object.assign(set, o); showSettings(); sound.volume(set.volume); dress(); if (set.graphics !== g) sharpness();
+  try { localStorage.setItem(SET_KEY, JSON.stringify(set)); } catch {}
+}
+for (const k in SLIDERS) $('s-' + k).addEventListener('input', e => change({ [k]: +e.target.value }));
+$('s-volume').addEventListener('change', () => { sound.wake(); sound.play('hit'); });      // hear how loud it is
+for (const k of ['bob', 'invert', 'names']) $('s-' + k).addEventListener('change', e => change({ [k]: e.target.checked }));
+$('s-graphics').addEventListener('click', e => { const b = e.target.closest('button'); if (b) change({ graphics: [...$('s-graphics').children].indexOf(b) }); });
+$('s-reset').addEventListener('click', () => change(NORMAL));
+$('gear').addEventListener('click', () => { sound.wake(); showSettings(); $('settings').showModal(); });
+$('setShut').addEventListener('click', () => $('settings').close());
+sound.volume(set.volume);
 
 board.connect();
 
