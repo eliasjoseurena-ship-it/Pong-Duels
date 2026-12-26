@@ -28,10 +28,10 @@ const RACK_Z = -2.85;                       // the clothes rack on the right wal
 const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
 const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
 const SKINS = [['#f3cfb3', 'Skin tone 1'], ['#e0ac84', 'Skin tone 2'], ['#c98d63', 'Skin tone 3'], ['#a56a42', 'Skin tone 4'], ['#7d4c2d', 'Skin tone 5'], ['#54321f', 'Skin tone 6']];
-const CUTS = ['Short', 'Long', 'Curly', 'Bald'], WEARS = ['Headband', 'Cap', 'None'];
+const CUTS = ['Short', 'Long', 'Curly', 'Bald', 'Coily'], WEARS = ['Headband', 'Cap', 'None'];
 // Each pick is a position in the lists above. null: not picked yet
 const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2 };
-const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 4, hat: 10, wear: 3, skin: 6 };
+const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 5, hat: 10, wear: 3, skin: 6 };
 const DEVELOPER = { shirt: 8, shorts: 8, shoes: 1, hair: 1, cut: 2, hat: 9, wear: 2, skin: 2 };     // the character in the portrait on the TV wall
 const tidyStyle = s => Object.fromEntries(Object.keys(STYLE).map(k => [k, Number.isInteger(s?.[k]) && s[k] >= 0 && s[k] < SIZES[k] ? s[k] : STYLE[k]]));
 const STYLE_KEY = 'pong-duels-style';
@@ -621,7 +621,7 @@ function makePlayer(layer) {
   const head = new THREE.Group(); head.position.set(0, 1.5, 0); body.add(head);
   const skull = put(new THREE.SphereGeometry(.135, 32, 24), skin, 0, .11, 0, head); skull.scale.set(.95, 1.1, 1);
   // Hair and headwear: every choice is built once, and wear() shows the right ones
-  const [cut, tufts, long, curls, sweat, cap1] = Array.from({ length: 6 }, () => { const g = new THREE.Group(); head.add(g); return g; });
+  const [cut, tufts, long, curls, coils, sweat, cap1] = Array.from({ length: 7 }, () => { const g = new THREE.Group(); head.add(g); return g; });
   const cap = put(new THREE.SphereGeometry(.146, 32, 20, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, .135, .012, cut); cap.scale.set(.98, 1.05, 1.02); cap.rotation.x = .28;
   for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2, t = put(new THREE.SphereGeometry(.045, 14, 10), hair, Math.sin(a) * .1, .245 - Math.abs(a) * .018, -Math.cos(a) * .085, tufts); t.scale.set(1, .8, 1); }
   const band = put(new THREE.TorusGeometry(.137, .016, 10, 40), hat, 0, .165, -.002, sweat); band.rotation.x = Math.PI / 2; band.scale.set(.98, 1.02, 1.5);
@@ -631,6 +631,12 @@ function makePlayer(layer) {
     const y = 1 - i / 45 * 1.25, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (z < -.25 && y < .55) continue;
     put(new THREE.SphereGeometry(.05, 10, 8), hair, x * .14, .13 + y * .15, z * .14 + .012, curls);
+  }
+  // Short and coily: a close layer of tiny rings, each turned its own way
+  for (let i = 0; i < 380; i++) {
+    const y = 1 - i / 379 * 1.18, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if ((z < -.2 && y < .5) || (z < .3 && y < .04)) continue;          // clear of the face and the ears
+    const c = put(new THREE.TorusGeometry(.0125, .0072, 5, 8), hair, x * .144, .128 + y * .158, z * .147 + .01, coils); c.rotation.set(i * 1.7, i * 2.3, i * .9);
   }
   const dome = put(new THREE.SphereGeometry(.158, 32, 18, 0, Math.PI * 2, 0, Math.PI * .5), hat, 0, .15, .006, cap1); dome.scale.set(1, .98, 1.04);
   const peak = put(new THREE.CylinderGeometry(.105, .105, .014, 32), hat, 0, .158, -.165, cap1); peak.scale.z = 1.05; peak.rotation.x = -.12;
@@ -659,7 +665,7 @@ function makePlayer(layer) {
   const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
   for (const g of [body, head, bat, ...arms.flatMap(a => [a.shoulder, a.elbow]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])]) fuse(g);
-  for (const g of [cut, tufts, long, curls, sweat, cap1]) fuse(g);
+  for (const g of [cut, tufts, long, curls, coils, sweat, cap1]) fuse(g);
   const tag = makeTag(); root.add(tag.sprite);
   root.traverse(o => o.layers.set(layer));
   const was = { x: 0, z: 0, yaw: 0, t: 0 }, go = { f: 0, s: 0, m: 0, r: 0, p: 0 }; let busy = false;
@@ -671,8 +677,8 @@ function makePlayer(layer) {
       shirt.color.set(top); stripes.color.set(s.shirt === 9 ? RED : '#f4efe6'); shorts.color.set(COLORS[s.shorts][0]);
       kicks.color.set(s.shoes === null ? top : COLORS[s.shoes][0]); hat.color.set(COLORS[s.hat][0]);
       hair.color.set(HAIRS[s.hair][0]); skin.color.set(SKINS[s.skin][0]);
-      cut.visible = s.cut === 0 || s.cut === 1; tufts.visible = s.cut === 0 && s.wear !== 1; long.visible = s.cut === 1; curls.visible = s.cut === 2;
-      if (s.wear === 1) curls.scale.set(.95, .62, .95); else curls.scale.set(1, 1, 1);      // squashed under a cap
+      cut.visible = s.cut === 0 || s.cut === 1 || s.cut === 4; coils.visible = s.cut === 4; tufts.visible = s.cut === 0 && s.wear !== 1; long.visible = s.cut === 1; curls.visible = s.cut === 2;
+      for (const g of [curls, coils]) if (s.wear === 1) g.scale.set(.95, .62, .95); else g.scale.set(1, 1, 1); coils.position.y = s.wear === 1 ? .05 : 0;      // squashed under a cap
       sweat.visible = s.wear === 0; cap1.visible = s.wear === 1;
       return top;
     },
