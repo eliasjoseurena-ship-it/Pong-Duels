@@ -1107,13 +1107,15 @@ $('shut').addEventListener('click', () => opts.close());
 opts.addEventListener('click', e => { if (e.target !== opts) return; const r = opts.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) opts.close(); });
 // Customize panel: a tab per thing, tap a color or a style and it's on right away
 const TABS = { Shirt: ['shirt', COLORS], Shorts: ['shorts', COLORS], Shoes: ['shoes', COLORS], Hair: ['hair', HAIRS, 'cut', CUTS], Hat: ['hat', COLORS, 'wear', WEARS], Skin: ['skin', SKINS] };
+if (board.name) TABS.Name = [];           // only where the leaderboard gives out names
 let tab = 'Shirt';
 function wearing(k) {                         // what's on now, also when it hasn't been picked
   if (style[k] !== null) return style[k];
   const top = style.shirt ?? (pal.on && !pal.host ? 1 : 0); return top;
 }
 function showTab(name) {
-  tab = name; const [k, colors, k2, kinds] = TABS[name];
+  tab = name; const [k, colors = [], k2, kinds] = TABS[name];
+  $('naming').hidden = name !== 'Name'; if (name === 'Name') $('myTag').textContent = board.name();
   const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
   const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch {} dress(); online.send({ t: 'style', style }); };
   [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
@@ -1121,7 +1123,9 @@ function showTab(name) {
   $('kinds').replaceChildren(...(kinds || []).map((t, i) => { const b = button(style[k2] === i, set(k2, i, $('kinds'))); b.textContent = t; return b; }));
   $('dots').replaceChildren(...colors.map(([c, label], i) => { const b = button(wearing(k) === i, set(k, i, $('dots'))); b.style.setProperty('--c', c); b.setAttribute('aria-label', label); return b; }));
 }
+$('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
+$('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); });
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
 for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));

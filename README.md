@@ -23,6 +23,7 @@ A first-person 3D ping pong game that runs in the browser. Play timed matches ag
 - `sound.js`: ball sounds, made in code
 - `update.js`: reloads the home screen app when there is a new version
 - `release.sh`: run before each push to give the version a new number
-- `board.js`: the wall leaderboard. Live scores only work where the game is hosted on Claude
+- `board.js`: the wall leaderboard. Scores live in Firebase (Firestore with anonymous sign-in); put the project ID and web API key in `CLOUD`
+- `firestore.rules`: what players may write to the leaderboard. Paste it into the Firebase console after changing it
 
 There is no build step. Open `index.html`, or serve the folder with any web server.
