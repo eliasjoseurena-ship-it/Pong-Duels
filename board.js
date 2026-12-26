@@ -12,6 +12,9 @@ const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
 // Players pick from these words, so nobody can put a real name or a bad word on the wall
 const NAME_A = ['Turbo', 'Spicy', 'Sneaky', 'Mighty', 'Cosmic', 'Golden', 'Rapid', 'Lucky', 'Funky', 'Epic', 'Icy', 'Sleepy', 'Wild', 'Shadow', 'Neon', 'Thunder', 'Jumpy', 'Royal', 'Silent', 'Hyper', 'Crispy', 'Laser', 'Brave', 'Dizzy', 'Mega', 'Salty', 'Electric', 'Cheesy', 'Stormy', 'Ultra', 'Fuzzy', 'Magic', 'Swift', 'Grumpy', 'Super', 'Jolly', 'Atomic', 'Smooth', 'Chilly', 'Zesty'];
 const NAME_B = ['Taco', 'Panda', 'Ninja', 'Paddle', 'Shark', 'Waffle', 'Falcon', 'Robot', 'Tiger', 'Pickle', 'Wizard', 'Dragon', 'Penguin', 'Comet', 'Nacho', 'Viper', 'Yeti', 'Llama', 'Rocket', 'Donut', 'Wolf', 'Gecko', 'Pirate', 'Noodle', 'Eagle', 'Burrito', 'Cobra', 'Koala', 'Pretzel', 'Phoenix', 'Bean', 'Raptor', 'Muffin', 'Otter', 'Titan', 'Mango', 'Moose', 'Knight', 'Cookie', 'Lizard'];
+// One name isn't in the lists: the owner's. Typing the owner's code unlocks this key, which signs "this player is the owner". Every phone
+// checks that signature, so the name can't be faked. The code itself is not in this file, and the box is useless without it
+const OWNER = { name: 'Elias', pub: 'BNQkIZZAYvjk2kqZZ83IcgVfhdrDoVSb8zyg0cOmHYSynuk12MebJXYoPfikd2gsFyd4NRNeb9xaNqatCPyQhMI=', salt: 'ZDL0MN943E5Gf9JfYN4Fjw==', iv: 'qnxJfMauaNJYh76x', box: 'n5IaXaYgzfFJ2oRqm1cVyERypxgebsdKcbQNRyOKyY4cyBRj1SAA7DdwtaKYPR+Mm/3kwZpga5VXziC3/Ud7qNb/uOg+Unq4XLzXtIjR5ge2nLEuMm/dvbFxBBokgFiHMg3UqbBDbhy6F/235wJ1XNO7jkuqp9YowyZ7i6fmQIrqWYpY1u6gjoPpzN5VlMuLXhR1AYztSEf7MQ==' };
 const board = window.claude?.use ? (() => {
   const hosted = !!window.claude?.use;      // the shared scores only exist where Claude hosts the game
   let db = null, user = null, myId = null, rows = [], names = {}, state = 'wait', draw = () => {}, saving = Promise.resolve();
@@ -66,11 +69,14 @@ const board = window.claude?.use ? (() => {
   const me = { pts: 0, wins: 0, draws: 0, losses: 0, ...get(KEY) };
   const roll = () => { me.a = pick(NAME_A.length); me.b = pick(NAME_B.length); me.n = 1 + pick(99); put(KEY, me); };
   if (!NAME_A[me.a] || !NAME_B[me.b] || !(me.n >= 1 && me.n <= 99)) roll();
-  const nameOf = d => `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}`;
+  const nameOf = d => d.own ? OWNER.name : `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}`;
   const rows = new Map(), links = new Map();                 // rows: id -> { pts, ..., t, text }. links: server -> open socket
   let draw = () => {}, state = 'wait', late = 0, started = false;
 
-  // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature }
+  const ownerText = id => enc.encode('pong-duels-owner:' + id);
+  const isOwner = async (stamp, id) => crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(OWNER.pub), EC, false, ['verify']), raw(stamp), ownerText(id));
+
+  // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature, o: owner's stamp, if any }
   async function check(text, id) {
     if (text.length > 600) return null;
     const m = JSON.parse(text), d = m.d;
@@ -80,7 +86,8 @@ const board = window.claude?.use ? (() => {
     if ((wins + draws + losses - 1) * 12000 > t - born || BANNED.includes(id) || await idOf(m.k) !== id) return null;    // even a perfect first-to-5 takes longer than 12 seconds
     const key = await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']);
     if (!await crypto.subtle.verify(SIGN, key, raw(m.s), enc.encode(JSON.stringify(d)))) return null;
-    return { id, pts, wins, draws, losses, a, b, n, t, text };
+    const own = typeof m.o === 'string' && await isOwner(m.o, id).catch(() => false);
+    return { id, pts, wins, draws, losses, a, b, n, t, text, own };
   }
   const sorted = () => [...rows.values()].sort((x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t);
   const view = () => {
@@ -132,14 +139,17 @@ const board = window.claude?.use ? (() => {
   }
 
   /* ----- your own row ----- */
-  async function sign() {
+  async function ready() {
     if (!me.key) {
       const k = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']);
       me.key = await crypto.subtle.exportKey('jwk', k.privateKey); me.pub = b64(await crypto.subtle.exportKey('raw', k.publicKey)); me.id = await idOf(me.pub);
     }
+  }
+  async function sign() {
+    await ready();
     if (!me.wins) { put(KEY, me); return; }                 // the wall is for people with a win
     const d = [me.pts, me.wins, me.draws, me.losses, me.a, me.b, me.n, me.born, Date.now()], key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
-    me.row = JSON.stringify({ k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))) }); put(KEY, me);
+    me.row = JSON.stringify({ k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))), ...(me.own && { o: me.own }) }); put(KEY, me);
     await take(me.id, me.row); for (const ws of links.values()) publish(ws, me.id, me.row);
   }
   let saving = Promise.resolve(), timer;
@@ -152,6 +162,16 @@ const board = window.claude?.use ? (() => {
     } catch { return false; }
   });
   function rename() { roll(); clearTimeout(timer); timer = setTimeout(() => queue(() => sign().catch(() => {})), 1200); return nameOf(me); }
+  // The owner's code. Resolves to true if it was right; from then on this phone plays under the owner's name
+  const claim = code => queue(async () => {
+    try {
+      const base = await crypto.subtle.importKey('raw', enc.encode(code.toUpperCase().replace(/[^A-Z0-9]/g, '')), 'PBKDF2', false, ['deriveKey']);
+      const lock = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: raw(OWNER.salt), iterations: 300000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const key = await crypto.subtle.importKey('pkcs8', await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw(OWNER.iv) }, lock, raw(OWNER.box)), EC, false, ['sign']);
+      await ready(); me.own = b64(await crypto.subtle.sign(SIGN, key, ownerText(me.id))); put(KEY, me);
+    } catch { return false; }
+    await sign().catch(() => {}); return true;
+  });
   function connect() {
     if (started) return; started = true;
     for (const [id, text] of get(SEEN) || []) take(id, text);
@@ -159,5 +179,5 @@ const board = window.claude?.use ? (() => {
     setTimeout(() => { if (state === 'wait') { state = 'slow'; show(); } }, 10000);
     for (const url of SERVERS) link(url);
   }
-  return { hosted: true, connect, add, rename, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, connect, add, rename, claim, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

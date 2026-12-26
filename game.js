@@ -1153,7 +1153,7 @@ function wearing(k) {                         // what's on now, also when it has
 }
 function showTab(name) {
   tab = name; const [k, colors = [], k2, kinds] = TABS[name];
-  $('naming').hidden = name !== 'Name'; if (name === 'Name') $('myTag').textContent = board.name();
+  $('naming').hidden = name !== 'Name'; if (name === 'Name') showName();
   const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
   const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch {} dress(); online.send({ t: 'style', style }); };
   [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
@@ -1163,6 +1163,14 @@ function showTab(name) {
 }
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
+// The owner's name is fixed, so there is nothing to roll or type once it's on
+function showName() { $('myTag').textContent = board.name(); $('reroll').hidden = $('hasCode').hidden = board.owner(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+$('hasCode').addEventListener('click', () => { $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
+$('fCode').addEventListener('submit', async e => {
+  e.preventDefault(); if (!$('code').value.trim()) return;
+  $('codeSays').textContent = 'Checking...';
+  if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); } else $('codeSays').textContent = "That code didn't work";
+});
 $('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); });
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
