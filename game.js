@@ -192,7 +192,7 @@ function build() {
   const sx = -W / 2 + SOFFIT_W + .025;
   swag(sx, L / 2 - .05, sx, -L / 2 + .05, H - .12, 8);
   swag(W / 2 - .025, L / 2 - .05, W / 2 - .025, -L / 2 + .05, H - .12, 8);
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.021, 12, 10), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length), firstBulb = glows.length;
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.021, 12, 10), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length);
   spots.forEach((p, i) => { bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - .03, p.z)); glow(p.x, p.y - .03, p.z, .24, .55); });
   spots.forEach((p, i) => bulbs.setColorAt(i, new THREE.Color('#ffc861')));
   bulbs.frustumCulled = false; scene.add(bulbs);
@@ -210,8 +210,8 @@ function build() {
   });
   const black = std({ color: '#131212', roughness: .35 });
   const back = -L / 2, tvX = COUCH_X, tvY = 1.38, tw = 1.9, th = tw * 9 / 16;
-  const scr = document.createElement('canvas'); scr.width = 640; scr.height = 360;
-  const tvTex = new THREE.CanvasTexture(scr); tvTex.colorSpace = THREE.SRGBColorSpace;
+  const scr = document.createElement('canvas'); scr.width = 1280; scr.height = 720;
+  const tvTex = new THREE.CanvasTexture(scr); tvTex.colorSpace = THREE.SRGBColorSpace; tvTex.anisotropy = 8;
   box(tw + .05, th + .05, .05, black, tvX, tvY, back + .06);
   add(new THREE.PlaneGeometry(tw, th), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }), tvX, tvY, back + .0865, false);
   const tvGlow = new THREE.PointLight('#ff9a6a', 1.6, 5, 1.8); tvGlow.position.set(tvX, tvY, back + .7); scene.add(tvGlow);
@@ -316,18 +316,17 @@ function build() {
   }
 
   /* ----- rug, couch, lamp ----- */
-  let paintRug; const RUG = ['#74302a', '#c9ad80', '#421a18', '#b98745'];
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
     roughness: 1, bumpMap: carpet.bumpMap, bumpScale: 1,
-    map: tex(1024, 760, (x, w, h) => { paintRug = (base, line, deep, gem) => {
-      x.fillStyle = base; x.fillRect(0, 0, w, h);
-      [[line, 26, 12], [deep, 52, 22], [line, 86, 5]].forEach(([c, i, l]) => { x.strokeStyle = c; x.lineWidth = l; x.strokeRect(i, i, w - 2 * i, h - 2 * i); });
+    map: tex(1024, 760, (x, w, h) => {
+      x.fillStyle = '#74302a'; x.fillRect(0, 0, w, h);
+      [['#c9ad80', 26, 12], ['#421a18', 52, 22], ['#c9ad80', 86, 5]].forEach(([c, i, l]) => { x.strokeStyle = c; x.lineWidth = l; x.strokeRect(i, i, w - 2 * i, h - 2 * i); });
       const dia = (cx, cy, a, b, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(cx - a, cy); x.lineTo(cx, cy - b); x.lineTo(cx + a, cy); x.lineTo(cx, cy + b); x.fill(); };
       for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) {
         const cx = 192 + i * 160, cy = 190 + j * 190;
-        dia(cx, cy, 70, 82, deep); dia(cx, cy, 50, 58, gem); dia(cx, cy, 28, 34, base);
+        dia(cx, cy, 70, 82, '#421a18'); dia(cx, cy, 50, 58, '#b98745'); dia(cx, cy, 28, 34, '#74302a');
       }
-    }; paintRug(...RUG); })
+    })
   }), tvX, .008, -2.1, false);
   rug.rotation.x = -Math.PI / 2;
 
@@ -340,7 +339,7 @@ function build() {
     soft(.95, .19, .72, .08, cloth, tvX + s * .485, .47, cz - .1);
     const c = soft(.92, .44, .2, .1, cloth, tvX + s * .485, .73, cz + .22); c.rotation.x = .14;
   }
-  const pillows = [], pillow = (x, col, r) => { const p = soft(.42, .4, .16, .1, std({ color: col, roughness: 1 }), x, .74, cz + .02); p.rotation.set(.3, r, r * .4); pillows.push(p.material); };
+  const pillow = (x, col, r) => { const p = soft(.42, .4, .16, .1, std({ color: col, roughness: 1 }), x, .74, cz + .02); p.rotation.set(.3, r, r * .4); };
   pillow(tvX - .74, '#e0a23c', .35); pillow(tvX + .76, '#b8362a', -.35);
   solids.push([tvX - 1.24, tvX + 1.24, cz - .48, cz + .54]);
 
@@ -354,11 +353,11 @@ function build() {
 
   /* ----- ping pong table, real size: 2.74 x 1.525 m, 76 cm high ----- */
   const TZ = TABLE.z, TL = TABLE.l, TW = TABLE.w, TH = TABLE.h;
-  let paintTop; const top = tex(763, 1370, (x, w, h) => { paintTop = color => {
-    x.fillStyle = color; x.fillRect(0, 0, w, h);
+  const top = tex(763, 1370, (x, w, h) => {
+    x.fillStyle = '#1550b4'; x.fillRect(0, 0, w, h);
     x.strokeStyle = '#fff'; x.lineWidth = 20; x.strokeRect(0, 0, w, h);
     x.fillStyle = '#fff'; x.fillRect(w / 2 - 1.5, 0, 3, h);
-  }; paintTop('#1550b4'); });
+  });
   const edge = std({ color: '#0e2f6b', roughness: .5 }), steel = std({ color: '#26282c', roughness: .4, metalness: .4 });
   const face = std({ map: top, roughness: .42 });
   const NW = TW + .3, NH = .1525;
@@ -426,33 +425,16 @@ function build() {
 
   drawGlows();
 
-  /* ----- themes: everything above can change color, and each theme brings its own decorations ----- */
-  const plainFloor = carpet.map, decors = new Map(); let shownDecor = null, extra = [];
-  const paint = (m, draw, w, h, rx, ry) => {               // puts a painted picture on a wall, floor or ceiling, or takes it off
-    if (m.userData.own) m.map.dispose();
-    m.userData.own = !!draw; m.map = draw ? tex(w, h, draw, rx, ry) : m === carpet ? plainFloor : null; m.needsUpdate = true;
-  };
+  /* ----- themes: the color of the walls and the lights. Everything else stays the same ----- */
   const setTheme = id => {
-    const t = THEMES.find(v => v.id === id) || THEMES[0], cozy = t === THEMES[0], or = (a, b) => a || b;
-    paint(wall, t.paintWall, 1536, 512, 1, 1); wall.color.set(or(t.wall, '#bab7b2')); wall.emissive.setScalar(t.wallGlow || 0); wall.emissiveMap = t.wallGlow ? wall.map : null;
-    paint(ceil, t.paintCeil, 1024, 1024, 1, 1); ceil.color.set(or(t.ceil, '#d2cfc9')); ceil.emissive.setScalar(t.paintCeil ? .8 : 0); ceil.emissiveMap = t.paintCeil ? ceil.map : null;
-    paint(carpet, t.paintFloor, 512, 512, ...or(t.floorRepeat, [1, 1])); carpet.color.set(or(t.floor, '#a59f97'));
-    trim.color.set(or(t.trim, '#f1eee8')); wood.color.set(or(t.wood, '#ffffff')); cloth.color.set(or(t.couch, '#8a5a3c')); pillows.forEach((p, i) => p.color.set(or(t.pillows, ['#e0a23c', '#b8362a'])[i]));
-    paintRug(...or(t.rug, RUG)); rug.material.map.needsUpdate = true;
-    const [felt, side] = or(t.table, ['#1550b4', '#0e2f6b']); paintTop(felt); top.needsUpdate = true; edge.color.set(side);
-    const [sc, si] = or(t.spot, [YEL, 17]); for (const s of pots) { s.color.set(sc); s.intensity = si; }
-    const [sky, ground, hi] = or(t.hemi, ['#ffdcae', '#b98a5c', 1.25]); hemi.color.set(sky); hemi.groundColor.set(ground); hemi.intensity = hi;
-    lamp.color.set(or(t.lamp, '#ffa83c')); shade.material.color.set(or(t.lamp, '#ffc66b'));
+    const t = THEMES.find(v => v.id === id) || THEMES[0], cozy = t === THEMES[0], c = new THREE.Color();
+    wall.color.set(t.wall); lit.color.set(t.lit); hemi.color.set(t.sky); hemi.groundColor.set(t.ground);
+    for (const s of pots) s.color.set(t.light);
+    lamp.color.set(t.lamp); shade.material.color.set(t.shade); tvGlow.color.set(cozy ? '#ff9a6a' : t.light);
     paintGlow(cozy ? warm : ['255,255,255', '255,255,255', '255,255,255']); glowTex.needsUpdate = true;
-    const c = new THREE.Color(), row = or(t.bulbs, ['#ffc861']);
-    for (let i = 0; i < glows.length; i++) { const n = i - firstBulb, bulb = n >= 0 && n < spots.length; if (bulb) bulbs.setColorAt(n, c.set(row[n % row.length])); c.set(cozy ? '#ffffff' : bulb ? row[n % row.length] : t.glow); glowTone.setXYZ(i, c.r, c.g, c.b); }
+    for (let i = 0; i < spots.length; i++) bulbs.setColorAt(i, c.set(t.bulb));
+    c.set(cozy ? '#ffffff' : t.bulb); for (let i = 0; i < glows.length; i++) glowTone.setXYZ(i, c.r, c.g, c.b);
     bulbs.instanceColor.needsUpdate = glowTone.needsUpdate = true;
-    if (shownDecor) shownDecor.visible = false;
-    if (t.decor && !decors.has(t.id)) { const d = dressRoom(t); scene.add(d); decors.set(t.id, d); }
-    shownDecor = decors.get(t.id) || null; if (shownDecor) shownDecor.visible = true;
-    for (const s of extra) solids.splice(solids.indexOf(s), 1);
-    extra = t.solids.map(s => [...s]); solids.push(...extra);
-    renderer.shadowMap.needsUpdate = true;
   };
   renderer.shadowMap.needsUpdate = true;
   const resize = () => {
@@ -463,35 +445,6 @@ function build() {
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
   return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, setTheme, scr: scr.getContext('2d'), tvTex };
-}
-
-/* ---------- a theme's decorations ---------- */
-// Hands the theme a small building kit, then joins all pieces of one color, so a whole set takes about ten draws.
-// Options: rx, ry, rz turn; sx, sy, sz stretch; lit shines by itself; air hangs, so it casts no shadow on the tables
-function dressRoom(theme) {
-  const all = new THREE.Group(), sets = [new THREE.Group(), new THREE.Group()], mats = new Map(); let base = new THREE.Matrix4();
-  const mat = (color, lit, air) => { const k = color + lit + air; if (!mats.has(k)) mats.set(k, lit ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : new THREE.MeshLambertMaterial({ color })); return mats.get(k); };
-  const put = (geo, color, x, y, z, { rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, lit = 0, air = 0 } = {}) => {
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-    geo.applyMatrix4(m.premultiply(base)); sets[air ? 1 : 0].add(new THREE.Mesh(geo, mat(color, lit ? 1 : 0, air ? 1 : 0)));
-  };
-  const up = new THREE.Vector3(0, 1, 0), kit = {
-    at(x, y, z, ry, build) { const was = base; base = was.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); build(); base = was; },
-    box: (w, h, d, c, x, y, z, o) => put(new THREE.BoxGeometry(w, h, d), c, x, y, z, o),
-    ball: (r, c, x, y, z, o) => put(new THREE.SphereGeometry(r, r < .06 ? 10 : 22, r < .06 ? 8 : 16), c, x, y, z, o),
-    cyl: (a, b, h, c, x, y, z, o) => put(new THREE.CylinderGeometry(a, b, h, Math.max(a, b) < .06 ? 10 : 24), c, x, y, z, o),
-    cone: (r, h, c, x, y, z, o) => put(new THREE.ConeGeometry(r, h, r < .12 ? 12 : 24), c, x, y, z, o),
-    cap: (r, l, c, x, y, z, o) => put(new THREE.CapsuleGeometry(r, l, 6, 16), c, x, y, z, o),
-    ring: (r, t, c, x, y, z, o = {}) => put(new THREE.TorusGeometry(r, t, 8, 32, o.arc || Math.PI * 2), c, x, y, z, o),
-    rod(a, b, r, c, o) {
-      const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r, r, p.distanceTo(q), 8);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, q.clone().sub(p).normalize())); p.lerp(q, .5); put(g, c, p.x, p.y, p.z, o);
-    },
-    star(r, c, x, y, z) { const s = new THREE.Shape(Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .45 : r; return new THREE.Vector2(Math.cos(a) * k, Math.sin(a) * k); })); put(new THREE.ExtrudeGeometry(s, { depth: .03, bevelEnabled: false }), c, x, y, z, { lit: 1 }); }
-  };
-  theme.decor(kit);
-  sets.forEach((s, i) => { fuse(s); for (const m of s.children) { m.castShadow = !i && !m.material.isMeshBasicMaterial; m.receiveShadow = !m.material.isMeshBasicMaterial; } all.add(s); });
-  return all;
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -853,42 +806,16 @@ function makeRobot(dotTex) {
   };
 }
 
-/* ---------- classic pong running on the TV ---------- */
-const tv = { x: 320, y: 180, vx: 210, vy: 120, l: 180, r: 180, a: 0, b: 0, t: 0 };
-function tickTV(dt) {
-  tv.x += tv.vx * dt; tv.y += tv.vy * dt;
-  if (tv.y < 12 || tv.y > 348) { tv.vy = Math.abs(tv.vy) * (tv.y < 12 ? 1 : -1); tv.y = Math.max(12, Math.min(348, tv.y)); }
-  const chase = (p, on) => p + Math.max(-150 * dt, Math.min(150 * dt, (on ? tv.y : 180) - p));
-  tv.l = chase(tv.l, tv.vx < 0); tv.r = chase(tv.r, tv.vx > 0);
-  for (const [px, p, dir] of [[40, tv.l, 1], [600, tv.r, -1]])
-    if (tv.vx * dir < 0 && Math.abs(tv.x - px) < 12 && Math.abs(tv.y - p) < 42) {
-      tv.vx = dir * Math.min(420, Math.abs(tv.vx) * 1.06); tv.vy = (tv.y - p) * 5 + (Math.random() - .5) * 190;
-    }
-  if (tv.x < -20 || tv.x > 660) {
-    if (tv.x < 0) tv.b = (tv.b + 1) % 10; else tv.a = (tv.a + 1) % 10;
-    Object.assign(tv, { x: 320, y: 180, vx: tv.x < 0 ? 210 : -210, vy: (Math.random() - .5) * 240 });
-  }
-  if ((tv.t += dt) < 1 / 24) return;
-  tv.t = 0;
-  const x = world.scr;
-  // Up close it's the catalog. From further away the TV plays pong
-  if ($('match').classList.contains('near') && $('match').textContent === 'Themes' && !match) {
-    x.fillStyle = '#35161a'; x.fillRect(0, 0, 640, 360); x.fillStyle = '#d9161f'; x.fillRect(0, 0, 640, 74); x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
-    x.font = '46px "Lilita One", "Arial Black", sans-serif'; x.textAlign = 'center'; x.fillText('Themes', 320, 54);
-    THEMES.forEach((t, i) => {
-      const cx = 20 + i % 4 * 152, cy = 90 + (i >> 2) * 134, w = 144, on = t.id === theme();
-      x.fillStyle = on ? '#ffd257' : '#200b0e'; x.beginPath(); x.roundRect(cx, cy, w, 124, 16); x.fill();
-      t.dots.forEach((c, k) => { x.fillStyle = c; x.fillRect(cx + 8 + k * 43, cy + 8, 42.5, 72); });
-      x.fillStyle = on ? '#35161a' : '#fff'; x.font = '26px "Lilita One", "Arial Black", sans-serif'; x.fillText(t.name, cx + w / 2, cy + 110);
-    });
-    world.tvTex.needsUpdate = true; return;
-  }
-  x.fillStyle = '#b3141c'; x.fillRect(0, 0, 640, 360);
-  x.fillStyle = '#e8414a'; for (let y = 6; y < 360; y += 30) x.fillRect(317, y, 6, 18);
-  x.fillStyle = '#fff'; x.font = '64px "Lilita One", "Arial Black", sans-serif'; x.textAlign = 'center';
-  x.fillText(tv.a, 240, 78); x.fillText(tv.b, 400, 78);
-  x.fillRect(30, tv.l - 36, 12, 72); x.fillRect(598, tv.r - 36, 12, 72);
-  x.beginPath(); x.arc(tv.x, tv.y, 9, 0, 7); x.fill();
+/* ---------- the TV: the color themes, readable from across the room ---------- */
+function drawTV() {
+  if (!world) return;
+  const x = world.scr; x.fillStyle = '#35161a'; x.fillRect(0, 0, 1280, 720); x.textAlign = 'center';
+  THEMES.forEach((t, i) => {
+    const cx = 24 + i % 4 * 312, cy = 24 + (i >> 2) * 342, w = 296, h = 330, on = t.id === theme();
+    x.fillStyle = on ? '#ffd257' : '#200b0e'; x.beginPath(); x.roundRect(cx, cy, w, h, 34); x.fill();
+    t.dots.forEach((c, k) => { x.fillStyle = c; x.fillRect(cx + 16 + k * 132, cy + 18, 132, 212); });
+    x.fillStyle = on ? '#35161a' : '#fff'; x.font = '76px "Lilita One", "Arial Black", sans-serif'; x.fillText(t.name, cx + w / 2, cy + 304);
+  });
   world.tvTex.needsUpdate = true;
 }
 
@@ -1003,8 +930,7 @@ let themed = '';
 function showTheme() {
   [...$('themeList').children].forEach((b, i) => b.setAttribute('aria-pressed', THEMES[i].id === theme()));
   if (!world || themed === theme()) return;
-  themed = theme(); world.setTheme(themed); if (match) match.mirror = false;
-  if (blocked(me.x, me.z)) Object.assign(me, { x: SPAWN.x, z: SPAWN.z });      // a decoration landed on you
+  themed = theme(); world.setTheme(themed); drawTV(); if (match) match.mirror = false;
 }
 function pickTheme(id) {
   if (pal.on) { pal.theme = id; online.send({ t: 'theme', id }); }
@@ -1081,7 +1007,6 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
   if (match) duel(dt, now); else walk(dt);
   movePal(dt);
-  tickTV(dt);
   // Table button: named after the table you're at. On within 1 m of its edge, off past 1.15 m so it doesn't flicker
   const mb = $('match'), on = mb.classList.contains('near');
   const [gap, name] = world.tables.map(({ name, area: [a, b, c, d] }) =>
@@ -1289,7 +1214,7 @@ function resume() { if (!world) return; world.renderer.domElement.focus({ preven
 function start(fromClick) {
   if (playing) return;
   try {
-    if (!world) { world = build(); lock = controls(world.renderer.domElement); dress(); sharpness(); showTheme(); }
+    if (!world) { world = build(); lock = controls(world.renderer.domElement); dress(); sharpness(); showTheme(); document.fonts?.load('76px "Lilita One"').then(drawTV, () => {}); }
   } catch (err) {
     console.error(err);
     $('msg').textContent = window.THREE ? "This browser couldn't start 3D graphics." : "The 3D engine didn't load. Check your connection and reload.";
@@ -1306,7 +1231,7 @@ function start(fromClick) {
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
 $('back').addEventListener('click', () => {
   if (match) { endMatch(); resume(); return; }
-  voice.off(); playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
+  voice.rest(); playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
 });
 
 // Match options: opens over the game and holds you still. Start match begins the duel.
@@ -1377,7 +1302,7 @@ $('fName').addEventListener('submit', e => { e.preventDefault(); if ($('newTag')
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
 $('themeList').append(...THEMES.map(t => {
-  const b = document.createElement('button'), i = document.createElement('i'); b.type = 'button'; i.style.background = `linear-gradient(90deg,${t.dots.map((c, n) => `${c} ${n * 33.4}% ${n * 33.4 + 33.4}%`).join()})`;
+  const b = document.createElement('button'), i = document.createElement('i'); b.type = 'button'; i.style.background = `linear-gradient(90deg,${t.dots.map((c, n) => `${c} ${n * 50}% ${n * 50 + 50}%`).join()})`;
   b.append(i, t.name); b.addEventListener('click', () => pickTheme(t.id)); return b;
 }));
 showTheme();
@@ -1415,7 +1340,7 @@ let asked = false, told = false;
 const canTalk = voice.supported && !!board.rooms; document.body.classList.toggle('canTalk', canTalk);      // no rooms where Claude hosts the game
 voice.onChange = () => {
   const v = voice.now(), b = $('mic'), h = $('hush');
-  b.setAttribute('aria-pressed', v.mic); b.classList.toggle('talk', v.talking); b.setAttribute('aria-label', v.mic ? 'Turn your microphone off' : 'Turn your microphone on');
+  b.setAttribute('aria-pressed', v.mic || v.waiting); b.classList.toggle('wait', v.waiting); b.classList.toggle('talk', v.talking); b.setAttribute('aria-label', v.mic || v.waiting ? 'Turn your microphone off' : 'Turn your microphone on');
   h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', v.muted ? 'Unmute your friend' : 'Mute your friend');
   nameTags();
 };

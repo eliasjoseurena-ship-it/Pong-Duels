@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-183905">
+<meta name="version" content="20261226-190219">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -45,7 +45,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #talk{position:absolute;top:calc(var(--t) + 12px);left:calc(var(--l) + 116px);display:none;gap:10px}.canTalk #talk{display:flex}
 #talk button{position:relative;width:48px;height:44px;padding:0;display:grid;place-items:center;border-radius:12px;box-shadow:0 4px 0 var(--deep);pointer-events:auto}
 #talk svg{width:26px;height:26px}#talk .no{display:none}#mic[aria-pressed=false] .no,#hush[aria-pressed=true] .no{display:block}#hush[aria-pressed=true] .yes{display:none}
-#mic[aria-pressed=true]{background:#1f9d55;color:#fff;box-shadow:0 4px 0 #0f5c30}#mic.talk{outline:4px solid #5be37d;outline-offset:2px}
+#mic[aria-pressed=true]{background:#1f9d55;color:#fff;box-shadow:0 4px 0 #0f5c30}#mic.talk{outline:4px solid #5be37d;outline-offset:2px}#mic.wait{animation:wait .5s ease-in-out infinite alternate}@keyframes wait{to{opacity:.6}}
 .pc #talk button::after{position:absolute;right:-7px;bottom:-9px;padding:3px 6px;border-radius:6px;background:#35161a;color:#fff;font-size:13px;line-height:1}.pc #mic::after{content:"M"}.pc #hush::after{content:"N"}
 #tip{position:absolute;left:50%;bottom:calc(var(--b) + 20px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px - var(--l) - var(--r));margin:0;padding:10px 18px;border-radius:12px;background:#1d120ccc;font:600 16px/1.4 system-ui,sans-serif;text-align:center;transition:opacity .6s}
 #tip.off{opacity:0}
@@ -265,7 +265,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <button id="reroll" type="button">Random name</button> <button id="hasCode" type="button">I have a code</button>
     <form id="fCode" hidden><div class="ask"><input id="code" type="text" aria-label="Name code" placeholder="Code" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">OK</button></div></form></div>
 </dialog>
-<!-- The TV's catalog of themed basements. The room behind it changes right away -->
+<!-- The TV's catalog: colors for the walls and lights. The room behind it changes right away -->
 <dialog id="themes" aria-labelledby="themT">
   <header><h2 id="themT">Themes</h2><button id="themed" type="button">Done</button></header>
   <div id="themeList" role="group" aria-label="Theme"></div>
@@ -279,14 +279,14 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-183905"></script>
-<script src="names.js?v=20261226-183905"></script>
-<script src="board.js?v=20261226-183905"></script>
-<script src="sound.js?v=20261226-183905"></script>
-<script src="themes.js?v=20261226-183905"></script>
-<script src="online.js?v=20261226-183905"></script>
-<script src="voice.js?v=20261226-183905"></script>
-<script src="game.js?v=20261226-183905"></script>
-<script src="update.js?v=20261226-183905"></script>
+<script src="match.js?v=20261226-190219"></script>
+<script src="names.js?v=20261226-190219"></script>
+<script src="board.js?v=20261226-190219"></script>
+<script src="sound.js?v=20261226-190219"></script>
+<script src="themes.js?v=20261226-190219"></script>
+<script src="online.js?v=20261226-190219"></script>
+<script src="voice.js?v=20261226-190219"></script>
+<script src="game.js?v=20261226-190219"></script>
+<script src="update.js?v=20261226-190219"></script>
 </body>
 </html>
