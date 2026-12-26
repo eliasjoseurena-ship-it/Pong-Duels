@@ -19,7 +19,7 @@ try {
   if (![0, 1, 2].includes(set.graphics)) set.graphics = 0;
 } catch {}
 
-const LEAN = .62, AHEAD = .4;               // looking down: how far your body leans back and how far ahead your feet are, so your belly doesn't hide your legs
+const REACH = .4, BACK = .18;                // looking down: how far your legs reach forward and how far behind your eyes your body is, so your shirt doesn't hide them
 let room = 1;                               // 1: free floor ahead. Lower: up against something, so the feet pull in instead of going through it
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
@@ -743,6 +743,7 @@ function makePlayer(layer) {
     limb([0, 0, 0], [0, -.31, 0], .05, skin, knee); put(new THREE.CylinderGeometry(.056, .056, .1, 18), white, 0, -.35, 0, knee);
     const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), kicks, 0, -.055, -.045, ankle); shoe.rotation.x = Math.PI / 2;
     const sole = put(new THREE.CapsuleGeometry(.053, .12, 4, 16), white, 0, -.085, -.045, ankle); sole.rotation.x = Math.PI / 2; sole.scale.z = .5;
+    for (const [y, z] of [[-.0065, -.052], [-.0065, -.076], [-.0065, -.1]]) { const lace = put(new THREE.CapsuleGeometry(.0055, .042, 3, 8), white, 0, y, z, ankle); lace.rotation.z = Math.PI / 2; }
   });
   const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
@@ -781,13 +782,14 @@ function makePlayer(layer) {
       const a = Math.sin(go.p) * amp * (go.f < -.2 ? -1 : 1), idle = calm ? 0 : Math.sin(now / 900) * .05, w = ready ? 1 : 0;
       left.shoulder.rotation.set(a * .75 + idle + w * .35, 0, -.22 - w * .35 - Math.abs(go.s) * .25); left.elbow.rotation.x = .3 + amp * .8 + w * .8;
       right.shoulder.rotation.set(-a * .45 - idle + .05 + swing * .9, 0, .4 - swing * .5); right.elbow.rotation.x = 1.4 + a * .2 + idle - swing * .45;
-      body.rotation.set(0, swing * .45 - a * .06, 0);
+      body.rotation.set(0, swing * .45 - a * .06, 0); for (const { ankle } of legs) ankle.scale.z = 1; under.position.z = 0;
       busy = amp > .03 || swing > .03;
     },
-    // Until the next pose(). The feet stay flat
-    lean(back, ahead) {
-      root.position.x -= Math.sin(root.rotation.y) * ahead; root.position.z -= Math.cos(root.rotation.y) * ahead;
-      body.rotation.x = back; for (const { ankle } of legs) ankle.rotation.x -= back;
+    // For looking down at yourself, until the next pose(). The body stays upright and the feet flat on the floor
+    look(reach, back) {
+      root.position.x += Math.sin(root.rotation.y) * back; root.position.z += Math.cos(root.rotation.y) * back;
+      body.position.y -= .73 * (1 - Math.cos(reach)); under.position.z = -.73 * Math.sin(reach);
+      for (const { hip, ankle, s } of legs) { hip.rotation.x += reach; ankle.rotation.x -= reach; ankle.rotation.y = -s * .16; ankle.scale.z = 1.45; }     // longer feet: from straight above they look short
     },
     moving: () => busy
   };
@@ -953,7 +955,7 @@ function draw() {
   // Looking down shows your own body
   if (!match && me.pitch < -.25) {
     room += ((blocked(me.x - Math.sin(me.yaw) * .24, me.z - Math.cos(me.yaw) * .24) ? .45 : 1) - room) * .2;
-    camera.layers.enable(3); player.lean(LEAN * room, AHEAD * room);
+    camera.layers.enable(3); player.look(REACH * room, BACK);
   }
   renderer.clear();
   renderer.render(scene, camera);
