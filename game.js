@@ -636,7 +636,7 @@ function makePlayer(layer) {
   for (let i = 0; i < 380; i++) {
     const y = 1 - i / 379 * 1.18, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if ((z < -.2 && y < .5) || (z < .3 && y < .04)) continue;          // clear of the face and the ears
-    const c = put(new THREE.TorusGeometry(.0125, .0072, 5, 8), hair, x * .144, .128 + y * .158, z * .147 + .01, coils); c.rotation.set(i * 1.7, i * 2.3, i * .9);
+    const c = put(new THREE.TorusGeometry(.0155, .009, 5, 8), hair, x * .163, .13 + y * .182, z * .163 + .014, coils); c.rotation.set(i * 1.7, i * 2.3, i * .9);
   }
   const dome = put(new THREE.SphereGeometry(.158, 32, 18, 0, Math.PI * 2, 0, Math.PI * .5), hat, 0, .15, .006, cap1); dome.scale.set(1, .98, 1.04);
   const peak = put(new THREE.CylinderGeometry(.105, .105, .014, 32), hat, 0, .158, -.165, cap1); peak.scale.z = 1.05; peak.rotation.x = -.12;
@@ -678,7 +678,7 @@ function makePlayer(layer) {
       kicks.color.set(s.shoes === null ? top : COLORS[s.shoes][0]); hat.color.set(COLORS[s.hat][0]);
       hair.color.set(HAIRS[s.hair][0]); skin.color.set(SKINS[s.skin][0]);
       cut.visible = s.cut === 0 || s.cut === 1 || s.cut === 4; coils.visible = s.cut === 4; tufts.visible = s.cut === 0 && s.wear !== 1; long.visible = s.cut === 1; curls.visible = s.cut === 2;
-      for (const g of [curls, coils]) if (s.wear === 1) g.scale.set(.95, .62, .95); else g.scale.set(1, 1, 1); coils.position.y = s.wear === 1 ? .05 : 0;      // squashed under a cap
+      for (const [g, k] of [[curls, .95], [coils, .76]]) if (s.wear === 1) g.scale.set(k, .62, k); else g.scale.set(1, 1, 1); coils.position.y = s.wear === 1 ? .05 : 0;      // squashed under a cap
       sweat.visible = s.wear === 0; cap1.visible = s.wear === 1;
       return top;
     },
