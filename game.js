@@ -896,21 +896,22 @@ function frame(now) {
 let match = null, hits = 0, swing = 0, botSwing = 0, camX = 0, callTimer;
 const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE ? new THREE.Vector3() : null;
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
-const MINS = [3, 5, 10], KEY = 'pong-duels-record';
-let rec = { w: 0, d: 0, l: 0, best: [null, null, null] };
-try { const r = JSON.parse(localStorage.getItem(KEY)); if (r && Array.isArray(r.best)) rec = { ...rec, ...r }; } catch {}
+const GOALS = [5, 10, 15], KEY = 'pong-duels-record';
+// d: draws from when matches were timed. bestTo: best score for each goal
+let rec = { w: 0, d: 0, l: 0, bestTo: [null, null, null] };
+try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) rec = { ...rec, ...r }; } catch {}
 const num = (n, w) => `${n} ${w[n === 1 ? 0 : 1]}`;
 function showRecord() {
-  const b = rec.best[choice.time];
+  const b = rec.bestTo[choice.goal];
   $('best').textContent = b ? `Best: ${b[0]}\u2013${b[1]}` : 'No best yet';
-  $('record').textContent = `Record: ${num(rec.w, ['win', 'wins'])} \u00b7 ${num(rec.d, ['draw', 'draws'])} \u00b7 ${num(rec.l, ['loss', 'losses'])}`;
+  $('record').textContent = `Record: ${num(rec.w, ['win', 'wins'])} \u00b7 ${rec.d ? `${num(rec.d, ['draw', 'draws'])} \u00b7 ` : ''}${num(rec.l, ['loss', 'losses'])}`;
 }
 function call(text, ms = 1100) { $('call').textContent = text; $('call').classList.add('on'); clearTimeout(callTimer); callTimer = setTimeout(() => $('call').classList.remove('on'), ms); }
-const DUO_MINS = 3;
+const DUO_GOAL = 5;
 function startMatch(from, remote = null) {
-  const level = remote ? 1 : choice.level, mins = remote ? DUO_MINS : MINS[choice.time], foe = remote ? 'Friend' : 'Bot';
+  const level = remote ? 1 : choice.level, target = remote ? DUO_GOAL : GOALS[choice.goal], foe = remote ? 'Friend' : 'Bot';
   match = createMatch({
-    seconds: from ? from.left : mins * 60, level, you: from?.you, bot: from?.bot, remote,
+    target, level, you: from?.you, bot: from?.bot, remote,
     on(type, who, why) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
@@ -924,7 +925,7 @@ function startMatch(from, remote = null) {
       if (type === 'over') finish();
     }
   });
-  match.mins = choice.time;
+  match.goal = choice.goal; $('clock').textContent = `First to ${target}`;
   Object.assign(pad, { id: null, up: 0 }); swing = botSwing = 0; camX = 0;
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
@@ -942,25 +943,25 @@ function endMatch() {
   for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
-  const { you, bot, mins, level } = match, won = you > bot, draw = you === bot;
+  const { you, bot, goal, target, level } = match, won = you > bot;
   $('again').hidden = false;
   if (match.remote) {                          // friend matches don't count for the bot record or the leaderboard
-    $('overT').textContent = won ? 'You win!' : draw ? "It's a draw" : 'Friend wins';
-    $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, ${DUO_MINS} mins`; $('overBoard').textContent = '';
+    $('overT').textContent = won ? 'You win!' : 'Friend wins';
+    $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; $('overBoard').textContent = '';
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
-  rec[won ? 'w' : draw ? 'd' : 'l']++;
-  const b = rec.best[mins], best = !b || you - bot > b[0] - b[1];
-  if (best) rec.best[mins] = [you, bot];
+  rec[won ? 'w' : 'l']++;
+  const b = rec.bestTo[goal], best = !b || you - bot > b[0] - b[1];
+  if (best) rec.bestTo[goal] = [you, bot];
   try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch {}
   showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
-  $('overT').textContent = won ? 'You win!' : draw ? "It's a draw" : 'Bot wins';
+  $('overT').textContent = won ? 'You win!' : 'Bot wins';
   $('final').textContent = `${you}\u2013${bot}`;
-  $('overNote').textContent = `${LEVELS[level].name}, ${MINS[mins]} mins${best && b ? '. New best!' : ''}`;
+  $('overNote').textContent = `${LEVELS[level].name}, first to ${target}${best && b ? '. New best!' : ''}`;
   const gain = won ? WIN_POINTS[level] : 0;
   $('overBoard').textContent = !board.hosted ? '' : gain ? `+${gain} leaderboard ${gain === 1 ? 'point' : 'points'}` : 'Win to earn leaderboard points';
   const line = $('overBoard').textContent;
-  board.add(won ? 'w' : draw ? 'd' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
+  board.add(won ? 'w' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
   $('call').classList.remove('on'); $('over').showModal();
 }
 const armA = tmp && new THREE.Vector3(), armB = tmp && new THREE.Vector3(), armC = tmp && new THREE.Vector3(), UP = tmp && new THREE.Vector3(0, 1, 0);
@@ -980,7 +981,6 @@ function duel(dt, now) {
   if (m.remote || !upright.matches) m.step(dt);            // a friend's match can't be paused
   if (m.remote && m.quiet > 5) call('Waiting for your friend\u2026', 400);
   $('sYou').textContent = m.you; $('sBot').textContent = m.bot;
-  const s = Math.ceil(m.left); $('clock').textContent = m.left > 0 ? `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` : 'Last';
   // Camera stands behind your end and leans with the paddle
   camX += ((m.px - TABLE.x) * .4 - camX) * (1 - Math.exp(-8 * dt));
   c.position.set(TABLE.x + camX, 1.5, 4.3); c.rotation.set(-.27, 0, 0); c.updateMatrixWorld();
@@ -1089,15 +1089,15 @@ $('match').addEventListener('click', () => {
   else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
-const choice = { time: 1, level: 1 };       // positions: 3, 5, 10 mins and Easy, Normal, Hard
+const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard
 const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.'];
 function pick(row, i) {
   choice[row] = i;
   [...$(row).children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
-  if (row === 'time') showRecord();
+  if (row === 'goal') showRecord();
   if (row === 'level') $('levelNote').textContent = NOTES[i];
 }
-for (const row of ['time', 'level']) $(row).addEventListener('click', e => {
+for (const row of ['goal', 'level']) $(row).addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) pick(row, [...$(row).children].indexOf(b));
 });
 $('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch(); });
@@ -1140,7 +1140,7 @@ board.connect();
 
 // Keep your spot when a new version of the page loads
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot, left: match.left } : null }));
+hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot } : null }));
 const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ([0, 1, 2].includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }

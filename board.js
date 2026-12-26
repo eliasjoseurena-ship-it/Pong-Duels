@@ -77,7 +77,7 @@ const board = window.claude?.use ? (() => {
     if (typeof m.k !== 'string' || typeof m.s !== 'string' || !Array.isArray(d) || d.length !== 9 || !d.every(v => Number.isSafeInteger(v) && v >= 0)) return null;
     const [pts, wins, draws, losses, a, b, n, born, t] = d, now = Date.now();
     if (!wins || pts < wins || pts > wins * 3 || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99 || born < OPENED || t < born || t > now + 6e5) return null;
-    if ((wins + draws + losses - 1) * 170000 > t - born || BANNED.includes(id) || await idOf(m.k) !== id) return null;    // the shortest match takes 3 minutes
+    if ((wins + draws + losses - 1) * 12000 > t - born || BANNED.includes(id) || await idOf(m.k) !== id) return null;    // even a perfect first-to-5 takes longer than 12 seconds
     const key = await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']);
     if (!await crypto.subtle.verify(SIGN, key, raw(m.s), enc.encode(JSON.stringify(d)))) return null;
     return { id, pts, wins, draws, losses, a, b, n, t, text };

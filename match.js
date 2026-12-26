@@ -2,7 +2,7 @@
    You are at the +Z end of the table, the bot is at the -Z end. Metres and seconds.
    Online, remote = { first, send } replaces the bot with a friend. Both phones run this file and each sees itself at +Z,
    so everything received is turned half way round. The phone the ball is flying towards decides hit, miss and point.
-   The phone with first = true runs the clock and the turns. */
+   The phone with first = true runs the turns and ends the match. */
 const ROOM = { w: 8, l: 9 };
 const COUCH_X = .1;
 const TABLE = { x: -1.5, z: 2.1, w: 1.525, l: 2.74, h: .76, net: .1525 };
@@ -14,14 +14,15 @@ const LEVELS = [
   { name: 'Normal', speed: 1.25, react: .27, noise: .05, err: .10, t: .68, wide: .56, reach: .18 },
   { name: 'Hard',   speed: 1.9, react: .19, noise: .03, err: .06, t: .53, wide: .68, reach: .16 }
 ];
-function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Math.random, remote = null }) {
+// The first to reach `target` points wins
+function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Math.random, remote = null }) {
   const L = LEVELS[level], T = TABLE, G = 9.8, R = .024, STEP = 1 / 200;
   const PZ = T.z + T.l / 2 + .15, BZ = T.z - T.l / 2 - .15;       // where each paddle meets the ball
   const REACH = L.reach, BOT_REACH = .11;
   const lim = (v, a, b) => Math.max(a, Math.min(b, v));
   const ball = { x: T.x, y: 1, z: PZ, vx: 0, vy: 0, vz: 0 };
   const m = {
-    you, bot, left: seconds, level, phase: 'ready', wait: 1.4, server: 'you', ball, PZ, BZ, R,
+    you, bot, target, level, phase: 'ready', wait: 1.4, server: 'you', ball, PZ, BZ, R,
     aim: T.x, px: T.x, py: 1, pvx: 0, power: 0, bx: T.x, by: 1, step, serve, receive, remote, rtt: .08, quiet: 0
   };
   let last = null, bounces = 0, tossed = false, goal = T.x, react = 0, plan = T.x, over = 0;
@@ -87,8 +88,8 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
   }
   function next() {
     if (remote && !remote.first) return;              // the other phone says when
-    const done = m.left <= 0, server = (m.you + m.bot) % 4 < 2 ? 'you' : 'bot';
-    send('next', { done, server: server === 'you' ? 'bot' : 'you', left: m.left, you: m.bot, bot: m.you });
+    const done = Math.max(m.you, m.bot) >= m.target, server = (m.you + m.bot) % 4 < 2 ? 'you' : 'bot';
+    send('next', { done, server: server === 'you' ? 'bot' : 'you', you: m.bot, bot: m.you });
     turn(done, server);
   }
   function turn(done, server) {
@@ -114,7 +115,7 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
     else if (d.k === 'point' && nums(d, 'you', 'bot')) {
       Object.assign(m, { you: d.you, bot: d.bot, phase: 'point', wait: 1.35 }); passed = true; rate = 1; on('point', d.who === 'you' ? 'you' : 'bot', d.why);
     }
-    else if (d.k === 'next' && nums(d, 'left', 'you', 'bot')) { Object.assign(m, { left: d.left, you: d.you, bot: d.bot }); turn(d.done === true, d.server === 'you' ? 'you' : 'bot'); }
+    else if (d.k === 'next' && nums(d, 'you', 'bot')) { Object.assign(m, { you: d.you, bot: d.bot }); turn(d.done === true, d.server === 'you' ? 'you' : 'bot'); }
   }
   let clock = 0;
 
@@ -178,7 +179,6 @@ function createMatch({ seconds, level, you = 0, bot = 0, on = () => {}, rng = Ma
     m.by += ((theirs ? lim(ball.y, .85, 1.3) : 1) - m.by) * (1 - Math.exp(-12 * dt));
 
     if (m.phase === 'over') return;
-    if (m.phase !== 'ready' && m.left > 0) m.left = Math.max(0, m.left - dt);
     if (m.phase === 'ready' || m.phase === 'serve') {
       const mine = m.server === 'you';
       Object.assign(ball, { x: mine ? m.px : m.bx, y: (mine ? m.py : m.by) + .04, z: mine ? PZ - .07 : BZ + .07, vx: 0, vy: 0, vz: 0 });
