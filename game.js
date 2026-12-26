@@ -19,6 +19,8 @@ try {
   if (![0, 1, 2].includes(set.graphics)) set.graphics = 0;
 } catch {}
 
+const LEAN = .62, AHEAD = .4;               // looking down: how far your body leans back and how far ahead your feet are, so your belly doesn't hide your legs
+let room = 1;                               // 1: free floor ahead. Lower: up against something, so the feet pull in instead of going through it
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
 let world = null, playing = false;
@@ -643,7 +645,7 @@ function makeMirror(x, y, z, w, h) {
   };
 }
 
-/* ---------- players: yours is on layer 2, which only the mirror sees. A friend is on layer 0, which everyone sees ---------- */
+/* ---------- players: yours is on layer 2, which only the mirror sees, and its body and legs also on 3, for looking down. A friend is on layer 0, which everyone sees ---------- */
 const RED = '#d2232c', BLUE = '#2067c9';      // until you pick a shirt: whoever made the room is red, whoever joined is blue
 // Joins the pieces that share a material, so a whole player takes a few draws instead of fifty
 function fuse(group) {
@@ -748,6 +750,8 @@ function makePlayer(layer) {
   for (const g of [cut, tufts, long, curls, coils, sweat, cap1]) fuse(g);
   const tag = makeTag(); root.add(tag.sprite);
   root.traverse(o => o.layers.set(layer));
+  // What you see of yourself when you look down: everything but the head, neck, arms and paddle
+  if (layer === 2) for (const o of [under, ...body.children.filter(m => m.isMesh && m.material !== skin), ...legs.flatMap(l => [l.hip, l.knee, l.ankle]).flatMap(g => g.children.filter(m => m.isMesh))]) o.layers.enable(3);
   const was = { x: 0, z: 0, yaw: 0, t: 0 }, go = { f: 0, s: 0, m: 0, r: 0, p: 0 }; let busy = false;
   return {
     root, tag,
@@ -777,8 +781,13 @@ function makePlayer(layer) {
       const a = Math.sin(go.p) * amp * (go.f < -.2 ? -1 : 1), idle = calm ? 0 : Math.sin(now / 900) * .05, w = ready ? 1 : 0;
       left.shoulder.rotation.set(a * .75 + idle + w * .35, 0, -.22 - w * .35 - Math.abs(go.s) * .25); left.elbow.rotation.x = .3 + amp * .8 + w * .8;
       right.shoulder.rotation.set(-a * .45 - idle + .05 + swing * .9, 0, .4 - swing * .5); right.elbow.rotation.x = 1.4 + a * .2 + idle - swing * .45;
-      body.rotation.y = swing * .45 - a * .06;
+      body.rotation.set(0, swing * .45 - a * .06, 0);
       busy = amp > .03 || swing > .03;
+    },
+    // Until the next pose(). The feet stay flat
+    lean(back, ahead) {
+      root.position.x -= Math.sin(root.rotation.y) * ahead; root.position.z -= Math.cos(root.rotation.y) * ahead;
+      body.rotation.x = back; for (const { ankle } of legs) ankle.rotation.x -= back;
     },
     moving: () => busy
   };
@@ -940,6 +949,11 @@ function draw() {
     mirror.update(renderer, scene, camera, false, player.moving() || (pal.seen && world.friend.moving()) ? t : t / 125 | 0);
   } else if (match.mirror !== true) {          // too far off to matter in a match, so it is drawn just once
     match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0); mirror.update(renderer, scene, camera, true);
+  }
+  // Looking down shows your own body
+  if (!match && me.pitch < -.25) {
+    room += ((blocked(me.x - Math.sin(me.yaw) * .24, me.z - Math.cos(me.yaw) * .24) ? .45 : 1) - room) * .2;
+    camera.layers.enable(3); player.lean(LEAN * room, AHEAD * room);
   }
   renderer.clear();
   renderer.render(scene, camera);
