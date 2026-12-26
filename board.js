@@ -1,13 +1,13 @@
 /* Live leaderboard. One document per player at scores/<their id>: { pts, wins, draws, losses }.
    Names are never stored: they are looked up each time the board is drawn. */
 const WIN_POINTS = [1, 2, 3];              // Easy, Normal, Hard
-// The public link keeps its scores in a free Firebase project. Both values are meant to be public: firestore.rules
-// is what protects the scores. Leave them empty to turn the leaderboard off.
-const CLOUD = { project: '', key: '' };
+// The public link keeps its scores in a free Firebase project. The project and key are meant to be public: firestore.rules
+// is what protects the scores. on: false turns the leaderboard off.
+const CLOUD = { on: false, project: 'pong-duels', key: 'AIzaSyDo1c35mum2TTX_ekwdJPtKHaOpMbIYuxQ' };
 // Players pick from these words, so nobody can put a real name or a bad word on the wall
 const NAME_A = ['Turbo', 'Spicy', 'Sneaky', 'Mighty', 'Cosmic', 'Golden', 'Rapid', 'Lucky', 'Funky', 'Epic', 'Icy', 'Sleepy', 'Wild', 'Shadow', 'Neon', 'Thunder', 'Jumpy', 'Royal', 'Silent', 'Hyper', 'Crispy', 'Laser', 'Brave', 'Dizzy', 'Mega', 'Salty', 'Electric', 'Cheesy', 'Stormy', 'Ultra', 'Fuzzy', 'Magic', 'Swift', 'Grumpy', 'Super', 'Jolly', 'Atomic', 'Smooth', 'Chilly', 'Zesty'];
 const NAME_B = ['Taco', 'Panda', 'Ninja', 'Paddle', 'Shark', 'Waffle', 'Falcon', 'Robot', 'Tiger', 'Pickle', 'Wizard', 'Dragon', 'Penguin', 'Comet', 'Nacho', 'Viper', 'Yeti', 'Llama', 'Rocket', 'Donut', 'Wolf', 'Gecko', 'Pirate', 'Noodle', 'Eagle', 'Burrito', 'Cobra', 'Koala', 'Pretzel', 'Phoenix', 'Bean', 'Raptor', 'Muffin', 'Otter', 'Titan', 'Mango', 'Moose', 'Knight', 'Cookie', 'Lizard'];
-const board = window.claude?.use || !CLOUD.project ? (() => {
+const board = window.claude?.use || !CLOUD.on ? (() => {
   const hosted = !!window.claude?.use;      // the shared scores only exist where Claude hosts the game
   let db = null, user = null, myId = null, rows = [], names = {}, state = 'wait', draw = () => {}, saving = Promise.resolve();
   const n = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
