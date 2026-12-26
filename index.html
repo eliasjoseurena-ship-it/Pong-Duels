@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-181232">
+<meta name="version" content="20261226-183905">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -42,7 +42,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #match{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 22px);height:64px;padding:0 28px;font-size:30px;border-radius:16px;box-shadow:0 6px 0 var(--deep);pointer-events:auto;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s,transform .08s,box-shadow .08s}
 .playing #match.near{opacity:1;visibility:visible}
 #match:active{box-shadow:0 1px 0 var(--deep)}
-#talk{position:absolute;top:calc(var(--t) + 12px);left:calc(var(--l) + 116px);display:none;gap:10px}.withFriend #talk{display:flex}
+#talk{position:absolute;top:calc(var(--t) + 12px);left:calc(var(--l) + 116px);display:none;gap:10px}.canTalk #talk{display:flex}
 #talk button{position:relative;width:48px;height:44px;padding:0;display:grid;place-items:center;border-radius:12px;box-shadow:0 4px 0 var(--deep);pointer-events:auto}
 #talk svg{width:26px;height:26px}#talk .no{display:none}#mic[aria-pressed=false] .no,#hush[aria-pressed=true] .no{display:block}#hush[aria-pressed=true] .yes{display:none}
 #mic[aria-pressed=true]{background:#1f9d55;color:#fff;box-shadow:0 4px 0 #0f5c30}#mic.talk{outline:4px solid #5be37d;outline-offset:2px}
@@ -91,9 +91,13 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #rooms button:disabled{color:#b98f8c;cursor:default}#rooms button:disabled i{background:none}
 #noRooms:empty{display:none}#net input[type=search]{appearance:none;-webkit-appearance:none}
 /* Customize panel: on the left, your character shows on the right */
-#dress{margin:auto auto auto 0;width:min(52%,450px);padding:16px 18px}
-#dress::backdrop{background:none}.dressing #hud{display:none}
-#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
+#dress,#themes{margin:auto auto auto 0;width:min(52%,450px);padding:16px 18px}
+#dress::backdrop,#themes::backdrop{background:none}#themes{width:min(46%,400px)}.dressing #hud{display:none}
+#themeList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#themeList button,#themeList button:hover,#themeList button:active{display:block;padding:6px 6px 8px;border-radius:16px;background:#200b0e;color:#fff;font-size:17px;line-height:1}
+#themeList i{display:block;height:32px;margin-bottom:7px;border-radius:11px}#themeList button[aria-pressed=true]{background:#ffd257;color:#35161a}
+@media (max-height:460px){#themes{padding:12px 16px}#themeList{gap:7px;margin-top:8px}#themeList button,#themeList button:hover,#themeList button:active{padding:5px 5px 7px;font-size:16px}#themeList i{height:23px;margin-bottom:5px}}
+#themed,#themed:hover,#themed:active,#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
 #dress .seg{margin-top:12px}#tabs{grid-template-columns:repeat(6,1fr)}#dress .seg button{padding:0;font-size:clamp(13px,1.9vw,16px)}
 #dress [hidden]{display:none}
 #naming{margin-top:14px;text-align:center}#naming [hidden]{display:none}#codeSays{min-height:1.4em;margin:0 0 6px;color:#ffd257}#fName{margin-bottom:10px}#fName .ask input{height:46px}#fName .go,#fName .go:hover,#fName .go:active{min-height:46px}.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 2px}.tag svg{width:26px;height:26px}#myTag{font:400 30px/1.2 "Lilita One","Arial Black",sans-serif}
@@ -155,7 +159,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </main>
 <div id="hud">
   <button id="back" type="button">Menu</button>
-  <!-- Voice chat, only while a friend is in the room. The microphone starts off -->
+  <!-- Voice chat with a friend in your room. The microphone starts off -->
   <div id="talk">
     <button id="mic" type="button" aria-pressed="false" aria-label="Turn your microphone on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path class="no" d="M4 3l16 18" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button>
     <button id="hush" type="button" aria-pressed="false" aria-label="Mute your friend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path class="yes" d="M16 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
@@ -261,6 +265,11 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <button id="reroll" type="button">Random name</button> <button id="hasCode" type="button">I have a code</button>
     <form id="fCode" hidden><div class="ask"><input id="code" type="text" aria-label="Name code" placeholder="Code" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">OK</button></div></form></div>
 </dialog>
+<!-- The TV's catalog of themed basements. The room behind it changes right away -->
+<dialog id="themes" aria-labelledby="themT">
+  <header><h2 id="themT">Themes</h2><button id="themed" type="button">Done</button></header>
+  <div id="themeList" role="group" aria-label="Theme"></div>
+</dialog>
 <dialog id="over" aria-labelledby="overT">
   <h2 id="overT"></h2>
   <p id="final"></p>
@@ -270,13 +279,14 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-181232"></script>
-<script src="names.js?v=20261226-181232"></script>
-<script src="board.js?v=20261226-181232"></script>
-<script src="sound.js?v=20261226-181232"></script>
-<script src="online.js?v=20261226-181232"></script>
-<script src="voice.js?v=20261226-181232"></script>
-<script src="game.js?v=20261226-181232"></script>
-<script src="update.js?v=20261226-181232"></script>
+<script src="match.js?v=20261226-183905"></script>
+<script src="names.js?v=20261226-183905"></script>
+<script src="board.js?v=20261226-183905"></script>
+<script src="sound.js?v=20261226-183905"></script>
+<script src="themes.js?v=20261226-183905"></script>
+<script src="online.js?v=20261226-183905"></script>
+<script src="voice.js?v=20261226-183905"></script>
+<script src="game.js?v=20261226-183905"></script>
+<script src="update.js?v=20261226-183905"></script>
 </body>
 </html>

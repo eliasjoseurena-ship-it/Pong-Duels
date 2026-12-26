@@ -1,5 +1,6 @@
 /* Voice chat with the friend in your room. The sound goes over the connection the two phones already have: encrypted, never through a server,
    never recorded. The microphone is off until you tap it, and turning it off really lets go of it.
+   It can be on before your friend comes in or after they leave: then nothing is sent anywhere until a friend is in the room.
    Nothing is set up until one of you turns a mic on. Then the one who made the room offers a sound channel and the other answers;
    after that, a mic going on or off only swaps what goes into that channel. */
 const voice = (() => {
@@ -67,21 +68,27 @@ const voice = (() => {
   }
   async function toggle() {
     if (mic) { off(); return; }
-    if (asking || !room) return;
-    const r = room; asking = true; try { audio(); } catch {}
+    if (asking) return;
+    asking = true; try { audio(); } catch {}
     let got; try { got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) { asking = false; api.onNote(e.name === 'NotFoundError' ? 'No microphone found' : "The microphone is blocked. Allow it for this page in your phone or browser settings"); return; }
-    if (!asking || room !== r) { for (const t of got.getTracks()) t.stop(); return; }      // left while the phone was asking
+    if (!asking) { for (const t of got.getTracks()) t.stop(); return; }      // left while the phone was asking
     asking = false; mic = got; track().addEventListener('ended', () => { if (mic === got) off(); });
     try { hear(); } catch {}
-    state(); r.sender?.replaceTrack(track()).catch(() => {}); offer().catch(e => { console.error(e); api.onNote("Voice couldn't connect on this phone"); });
+    state(); send();
+  }
+  // Puts the microphone on the line to your friend, if there is one
+  function send() {
+    if (!room) return;
+    room.sender?.replaceTrack(track()).catch(() => {});
+    offer().catch(e => { console.error(e); api.onNote("Voice couldn't connect on this phone"); });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') off(); });      // never listens in the background
   addEventListener('pagehide', off);
 
   return Object.assign(api, {
-    start(host) { room = { host }; muted = false; loud(); api.onChange(); },
-    stop() { off(); clearTimeout(room?.timer); room = null; from?.disconnect(); from = null; el.pause(); el.srcObject = null; them.mic = them.talk = false; api.onChange(); },
+    start(host) { room = { host }; loud(); state(); if (mic) send(); },
+    stop() { clearTimeout(room?.timer); room = null; from?.disconnect(); from = null; el.pause(); el.srcObject = null; them.mic = them.talk = false; api.onChange(); },
     take, toggle, off, mute() { muted = !muted; loud(); play(); api.onChange(); }, volume(v) { volume = v; loud(); },
     now: () => ({ mic: !!mic, talking, muted, them: { ...them } })
   });
