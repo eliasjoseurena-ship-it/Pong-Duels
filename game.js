@@ -14,6 +14,17 @@ const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
 const solids = [];
+const RACK_Z = -2.85;                       // the clothes rack on the right wall
+const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
+const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
+const SKINS = [['#f3cfb3', 'Skin tone 1'], ['#e0ac84', 'Skin tone 2'], ['#c98d63', 'Skin tone 3'], ['#a56a42', 'Skin tone 4'], ['#7d4c2d', 'Skin tone 5'], ['#54321f', 'Skin tone 6']];
+const CUTS = ['Short', 'Long', 'Curly', 'Bald'], WEARS = ['Headband', 'Cap', 'None'];
+// Each pick is a position in the lists above. null: not picked yet
+const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2 };
+const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 4, hat: 10, wear: 3, skin: 6 };
+const tidyStyle = s => Object.fromEntries(Object.keys(STYLE).map(k => [k, Number.isInteger(s?.[k]) && s[k] >= 0 && s[k] < SIZES[k] ? s[k] : STYLE[k]]));
+const STYLE_KEY = 'pong-duels-style';
+let style = { ...STYLE }; try { style = tidyStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); } catch {}
 
 /* ---------- textures drawn in code ---------- */
 function tex(w, h, draw, rx = 1, ry = 1, color = true) {
@@ -249,6 +260,28 @@ function build() {
   own.visible = false; own.traverse(o => o.layers.set(1)); camera.add(own);
   const friend = makePlayer(0); friend.root.visible = false; scene.add(friend.root);   // the other player, when you're in a room together
 
+  /* ----- clothes rack on the right wall: where you customize your character ----- */
+  {
+    const rx = W / 2 - .2, rz = RACK_Z, metal = std({ color: '#2a2a2e', roughness: .4 });
+    const rail = add(new THREE.CylinderGeometry(.014, .014, 1.5, 14), metal, rx, 1.6, rz); rail.rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) box(.2, .03, .03, metal, W / 2 - .1, 1.6, rz + s * .72);
+    box(.32, .035, 1.5, wood, W / 2 - .16, .42, rz);
+    const tee = new THREE.Shape([[-.07, .25], [-.13, .25], [-.235, .14], [-.18, .07], [-.135, .11], [-.135, -.26], [.135, -.26], [.135, .11], [.18, .07], [.235, .14], [.13, .25], [.07, .25], [.035, .215], [-.035, .215]].map(p => new THREE.Vector2(...p)));
+    const teeGeo = new THREE.ExtrudeGeometry(tee, { depth: .03, bevelSize: .012, bevelThickness: .012, bevelSegments: 3 });
+    const shoeGeo = new THREE.CapsuleGeometry(.045, .13, 6, 14);
+    [1, 3, 2].forEach((c, i) => {
+      const z = rz + (i - 1) * .47, cloth = std({ color: COLORS[c][0] });
+      const t = add(teeGeo, cloth, rx + .02, 1.3, z); t.rotation.y = -Math.PI / 2;
+      box(.062, .06, .29, std({ color: '#f4efe6' }), rx, 1.27, z, false);
+      const hook = add(new THREE.TorusGeometry(.03, .005, 8, 18, Math.PI * 1.5), metal, rx, 1.59, z, false); hook.rotation.y = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const shoe = add(shoeGeo, std({ color: COLORS[[0, 8, 5][i]][0] }), rx - .01, .487, z + s * .065); shoe.rotation.z = Math.PI / 2;
+        const sole = add(shoeGeo, std({ color: '#f4efe6' }), rx - .01, .455, z + s * .065, false); sole.rotation.z = Math.PI / 2; sole.scale.set(.45, 1.03, 1.05);
+      }
+    });
+    solids.push([W / 2 - .34, W / 2, rz - .78, rz + .78]);
+  }
+
   /* ----- rug, couch, lamp ----- */
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
     roughness: 1, bumpMap: carpet.bumpMap, bumpScale: 1,
@@ -323,22 +356,23 @@ function build() {
   };
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
+  tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
-  const makeSign = (text, x0) => {
+  const makeSign = (text, x0, z0 = TZ, px = 290) => {
     let word = text;
     const signTex = tex(1024, 384, () => {});
     const letter = () => {
       const x = signTex.image.getContext('2d'); x.clearRect(0, 0, 1024, 384);
-      x.font = '290px "Lilita One", "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = px + 'px "Lilita One", "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillStyle = '#8c0910'; x.fillText(word, 512, 214, 1000); x.fillStyle = '#fff'; x.fillText(word, 512, 194, 1000);
       signTex.needsUpdate = true;
     };
     letter(); document.fonts?.load('290px "Lilita One"').then(letter, () => {});
-    const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, TZ, false);
+    const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, z0, false);
     m.receiveShadow = false; m.renderOrder = 2; m.userData.write = w => { word = w; letter(); }; return m;
   };
-  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X)];
+  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215)];
 
   /* ----- match things, hidden until a match starts ----- */
   const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false }), 0, 1, 0, false);
@@ -449,7 +483,7 @@ function makeMirror(x, y, z, w, h) {
 }
 
 /* ---------- players: yours is on layer 2, which only the mirror sees. A friend is on layer 0, which everyone sees ---------- */
-const RED = '#d2232c', BLUE = '#2067c9';      // whoever made the room is red, whoever joined is blue
+const RED = '#d2232c', BLUE = '#2067c9';      // until you pick a shirt: whoever made the room is red, whoever joined is blue
 // Joins the pieces that share a material, so a whole player takes a few draws instead of fifty
 function fuse(group) {
   const by = new Map();
@@ -490,6 +524,7 @@ function makeLegs(body, gap, height, up, low, style) {
 function makePlayer(layer) {
   const root = new THREE.Group(), M = color => new THREE.MeshLambertMaterial({ color });
   const skin = M('#c98d63'), hair = M('#231815'), shirt = M(RED), white = M('#f4efe6'), shorts = M('#22252d'), eye = M('#17120f');
+  const stripes = M('#f4efe6'), hat = M('#f4efe6'), kicks = M(RED);
   const put = (geo, mat, x, y, z, to = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
   const up = new THREE.Vector3(0, 1, 0);
   const limb = (a, b, r, mat, to = root) => {
@@ -499,14 +534,26 @@ function makePlayer(layer) {
   // Faces -Z, like the camera does
   const body = new THREE.Group(); root.add(body);
   const torso = put(new THREE.CapsuleGeometry(.175, .3, 8, 28), shirt, 0, 1.13, 0, body); torso.scale.set(1.08, 1, .74);
-  const stripe = put(new THREE.CylinderGeometry(.177, .177, .07, 32, 1, true), white, 0, 1.16, 0, body); stripe.scale.set(1.08, 1, .74);
+  const stripe = put(new THREE.CylinderGeometry(.177, .177, .07, 32, 1, true), stripes, 0, 1.16, 0, body); stripe.scale.set(1.08, 1, .74);
   const hips = put(new THREE.CapsuleGeometry(.165, .08, 6, 24), shorts, 0, .86, 0, body); hips.scale.set(1.05, 1, .78);
   put(new THREE.CylinderGeometry(.055, .065, .12, 20), skin, 0, 1.44, 0, body);
   const head = new THREE.Group(); head.position.set(0, 1.5, 0); body.add(head);
   const skull = put(new THREE.SphereGeometry(.135, 32, 24), skin, 0, .11, 0, head); skull.scale.set(.95, 1.1, 1);
-  const cap = put(new THREE.SphereGeometry(.146, 32, 20, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, .135, .012, head); cap.scale.set(.98, 1.05, 1.02); cap.rotation.x = .28;
-  for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2, t = put(new THREE.SphereGeometry(.045, 14, 10), hair, Math.sin(a) * .1, .245 - Math.abs(a) * .018, -Math.cos(a) * .085, head); t.scale.set(1, .8, 1); }
-  const band = put(new THREE.TorusGeometry(.137, .016, 10, 40), white, 0, .165, -.002, head); band.rotation.x = Math.PI / 2; band.scale.set(.98, 1.02, 1.5);
+  // Hair and headwear: every choice is built once, and wear() shows the right ones
+  const [cut, tufts, long, curls, sweat, cap1] = Array.from({ length: 6 }, () => { const g = new THREE.Group(); head.add(g); return g; });
+  const cap = put(new THREE.SphereGeometry(.146, 32, 20, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, .135, .012, cut); cap.scale.set(.98, 1.05, 1.02); cap.rotation.x = .28;
+  for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2, t = put(new THREE.SphereGeometry(.045, 14, 10), hair, Math.sin(a) * .1, .245 - Math.abs(a) * .018, -Math.cos(a) * .085, tufts); t.scale.set(1, .8, 1); }
+  const band = put(new THREE.TorusGeometry(.137, .016, 10, 40), hat, 0, .165, -.002, sweat); band.rotation.x = Math.PI / 2; band.scale.set(.98, 1.02, 1.5);
+  const mane = put(new THREE.CapsuleGeometry(.12, .2, 8, 24), hair, 0, .0, .075, long); mane.scale.set(1.08, 1, .55);
+  for (const s of [-1, 1]) { const lock = put(new THREE.CapsuleGeometry(.032, .2, 6, 14), hair, s * .128, .03, .02, long); lock.scale.z = 1.5; }
+  for (let i = 0; i < 46; i++) {               // spread evenly over the top and back of the head
+    const y = 1 - i / 45 * 1.25, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (z < -.25 && y < .55) continue;
+    put(new THREE.SphereGeometry(.05, 10, 8), hair, x * .14, .13 + y * .15, z * .14 + .012, curls);
+  }
+  const dome = put(new THREE.SphereGeometry(.158, 32, 18, 0, Math.PI * 2, 0, Math.PI * .5), hat, 0, .15, .006, cap1); dome.scale.set(1, .98, 1.04);
+  const peak = put(new THREE.CylinderGeometry(.105, .105, .014, 32), hat, 0, .158, -.165, cap1); peak.scale.z = 1.05; peak.rotation.x = -.12;
+  put(new THREE.SphereGeometry(.016, 12, 10), hat, 0, .305, .006, cap1);
   for (const s of [-1, 1]) {
     put(new THREE.SphereGeometry(.028, 14, 10), skin, s * .13, .1, .005, head);
     const e = put(new THREE.SphereGeometry(.017, 14, 12), eye, s * .048, .108, -.126, head); e.scale.set(.85, 1.25, .5);
@@ -525,16 +572,28 @@ function makePlayer(layer) {
   const legs = makeLegs(body, .09, .84, .35, .38, (hip, knee, ankle) => {
     limb([0, 0, 0], [0, -.24, 0], .085, shorts, hip); limb([0, -.2, 0], [0, -.35, 0], .052, skin, hip);
     limb([0, 0, 0], [0, -.31, 0], .05, skin, knee); put(new THREE.CylinderGeometry(.056, .056, .1, 18), white, 0, -.35, 0, knee);
-    const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), shirt, 0, -.055, -.045, ankle); shoe.rotation.x = Math.PI / 2;
+    const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), kicks, 0, -.055, -.045, ankle); shoe.rotation.x = Math.PI / 2;
     const sole = put(new THREE.CapsuleGeometry(.053, .12, 4, 16), white, 0, -.085, -.045, ankle); sole.rotation.x = Math.PI / 2; sole.scale.z = .5;
   });
   const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
   for (const g of [body, head, bat, ...arms.flatMap(a => [a.shoulder, a.elbow]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])]) fuse(g);
+  for (const g of [cut, tufts, long, curls, sweat, cap1]) fuse(g);
   root.traverse(o => o.layers.set(layer));
   const was = { x: 0, z: 0, yaw: 0, t: 0 }, go = { f: 0, s: 0, m: 0, r: 0, p: 0 }; let busy = false;
   return {
-    root, color: c => shirt.color.set(c),
+    root,
+    // s: the picks from STYLE. plain: shirt color for someone who hasn't picked one
+    wear(s, plain) {
+      const top = s.shirt === null ? plain : COLORS[s.shirt][0];
+      shirt.color.set(top); stripes.color.set(s.shirt === 9 ? RED : '#f4efe6'); shorts.color.set(COLORS[s.shorts][0]);
+      kicks.color.set(s.shoes === null ? top : COLORS[s.shoes][0]); hat.color.set(COLORS[s.hat][0]);
+      hair.color.set(HAIRS[s.hair][0]); skin.color.set(SKINS[s.skin][0]);
+      cut.visible = s.cut === 0 || s.cut === 1; tufts.visible = s.cut === 0 && s.wear !== 1; long.visible = s.cut === 1; curls.visible = s.cut === 2;
+      if (s.wear === 1) curls.scale.set(.95, .62, .95); else curls.scale.set(1, 1, 1);      // squashed under a cap
+      sweat.visible = s.wear === 0; cap1.visible = s.wear === 1;
+      return top;
+    },
     // Works out the steps from how the player moved since last time. swing: 0 to 1 just after a hit. ready: playing a match
     pose(x, z, yaw, pitch, swing = 0, ready = false) {
       const now = performance.now(), dt = Math.max(.001, Math.min(.5, (now - was.t) / 1000)), dx = x - was.x, dz = z - was.z;
@@ -696,6 +755,14 @@ function walk(dt) {
 function draw() {
   const { renderer, scene, camera, mirror, player } = world;
   camera.layers.set(0);
+  if ($('dress').open && !match) {              // customizing: look at your character in front of the clothes rack, right of the panel
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+    player.pose(2.75, RACK_Z, Math.PI / 2 + Math.sin(performance.now() / 1400) * .55, 0);
+    camera.position.set(.72, 1.08, RACK_Z); camera.rotation.set(-.07, -Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
+    camera.layers.enable(2); world.signs[2].visible = false; renderer.clear(); renderer.render(scene, camera); world.signs[2].visible = true;
+    return;
+  }
+  if (camera.view?.enabled) { camera.clearViewOffset(); if (!match) walk(0); }
   if (!match) {
     player.pose(me.x, me.z, me.yaw, me.pitch);
     // Arms and legs keep going a moment after you stop. Standing still, the mirror refreshes about 8 times a second
@@ -711,7 +778,7 @@ function draw() {
 }
 /* ---------- a friend in your basement ---------- */
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0 };
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE } };
 function movePal(dt) {
   const f = world.friend;
   if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
@@ -732,6 +799,13 @@ function standBy(t) {
   }
 }
 // While a friend is in the room, the Bot table is the Play table
+// Puts everyone's clothes on: you, your arm in a match, and your friend
+function dress() {
+  if (!world) return;
+  const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
+  sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
+  world.friend.wear(pal.style, guest ? RED : BLUE);
+}
 function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
 // Puts both of you in a match. ask: you pressed it, so tell the other phone
 function startDuo(ask) {
@@ -743,13 +817,13 @@ function startDuo(ask) {
   startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
 }
 online.onIn = host => {
-  Object.assign(pal, { on: true, seen: false, to: null, host });
-  if (world) { world.player.color(host ? RED : BLUE); world.friend.color(host ? BLUE : RED); world.own.userData.sleeve.material.color.set(host ? RED : BLUE); }
+  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE } });
+  dress(); online.send({ t: 'style', style });
   lobby(true);
   call(host ? 'Your friend is here!' : "You're in!", 2200);
 };
 online.onOut = left => {
-  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; world.player.color(RED); world.own.userData.sleeve.material.color.set(RED); }
+  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; dress(); }
   lobby(false);
   if (match?.remote) {
     if (match.phase === 'over') $('again').hidden = true; else endMatch();
@@ -759,6 +833,7 @@ online.onOut = left => {
 online.onData = m => {
   if (!m || !pal.on) return;
   if (m.t === 'start') { if (!(match?.remote && match.phase === 'ready')) startDuo(false); return; }      // both pressed Play at once: one match is enough
+  if (m.t === 'style') { pal.style = tidyStyle(m.style); dress(); return; }
   if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
   if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call('Your friend quit the match', 2200); } return; }
   const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
@@ -977,7 +1052,7 @@ let lock, tipTimer;
 function start(fromClick) {
   if (playing) return;
   try {
-    if (!world) { world = build(); lock = controls(world.renderer.domElement); }
+    if (!world) { world = build(); lock = controls(world.renderer.domElement); dress(); }
   } catch (err) {
     console.error(err);
     $('msg').textContent = window.THREE ? "This browser couldn't start 3D graphics." : "The 3D engine didn't load. Check your connection and reload.";
@@ -1003,7 +1078,9 @@ $('match').addEventListener('click', () => {
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
   document.exitPointerLock?.(); $('tip').classList.add('off');
   if ($('match').textContent === 'Play') { sound.wake(); startDuo(true); }
-  else if ($('match').textContent === 'Online') openOnline(); else opts.showModal();
+  else if ($('match').textContent === 'Online') openOnline();
+  else if ($('match').textContent === 'Customize') { showTab(tab); document.body.classList.add('dressing'); $('dress').showModal(); }
+  else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
 const choice = { time: 1, level: 1 };       // positions: 3, 5, 10 mins and Easy, Normal, Hard
@@ -1028,7 +1105,26 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
 });
 $('shut').addEventListener('click', () => opts.close());
 opts.addEventListener('click', e => { if (e.target !== opts) return; const r = opts.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) opts.close(); });
-for (const d of [opts, $('net')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
+// Customize panel: a tab per thing, tap a color or a style and it's on right away
+const TABS = { Shirt: ['shirt', COLORS], Shorts: ['shorts', COLORS], Shoes: ['shoes', COLORS], Hair: ['hair', HAIRS, 'cut', CUTS], Hat: ['hat', COLORS, 'wear', WEARS], Skin: ['skin', SKINS] };
+let tab = 'Shirt';
+function wearing(k) {                         // what's on now, also when it hasn't been picked
+  if (style[k] !== null) return style[k];
+  const top = style.shirt ?? (pal.on && !pal.host ? 1 : 0); return top;
+}
+function showTab(name) {
+  tab = name; const [k, colors, k2, kinds] = TABS[name];
+  const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
+  const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch {} dress(); online.send({ t: 'style', style }); };
+  [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
+  $('kinds').hidden = !kinds; $('kinds').style.gridTemplateColumns = `repeat(${kinds?.length || 1},1fr)`;
+  $('kinds').replaceChildren(...(kinds || []).map((t, i) => { const b = button(style[k2] === i, set(k2, i, $('kinds'))); b.textContent = t; return b; }));
+  $('dots').replaceChildren(...colors.map(([c, label], i) => { const b = button(wearing(k) === i, set(k, i, $('dots'))); b.style.setProperty('--c', c); b.setAttribute('aria-label', label); return b; }));
+}
+$('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
+$('dressed').addEventListener('click', () => $('dress').close());
+$('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
+for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
 
 board.connect();
 

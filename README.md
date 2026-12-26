@@ -1,6 +1,6 @@
 # Pong Duels
 
-A first-person 3D ping pong game that runs in the browser. Play timed matches against a robot in a cozy basement. The Bot table is playable; the Online table lets two players meet in a room with a name and password, and walk around the same basement, then play each other.
+A first-person 3D ping pong game that runs in the browser. Play timed matches against a robot in a cozy basement. The Bot table is playable; the Online table lets two players meet in a room with a name and password, and walk around the same basement, then play each other. Customize your character at the clothes rack.
 
 **Play:** https://eliasjoseurena-ship-it.github.io/Pong-Duels/
 
