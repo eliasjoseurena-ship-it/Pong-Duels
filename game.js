@@ -228,6 +228,11 @@ function build() {
     shown = v; const x = boardTex.image.getContext('2d'), title = '"Lilita One", "Arial Black", sans-serif', text = '800 46px Nunito, system-ui, sans-serif';
     const put = (t, px, py, font, col, al = 'left') => { x.font = font; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, py); };
     const fit = (t, max) => { if (x.measureText(t).width <= max) return t; while (t && x.measureText(t + '\u2026').width > max) t = t.slice(0, -1); return t + '\u2026'; };
+    // Blue check mark: only the owner's signed row gets it
+    const tick = (cx, cy) => {
+      x.fillStyle = '#2f9bff'; x.beginPath(); x.arc(cx, cy, 21, 0, 7); x.fill();
+      x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - 9, cy + 1); x.lineTo(cx - 2, cy + 8); x.lineTo(cx + 10, cy - 7); x.stroke();
+    };
     x.textBaseline = 'middle'; x.fillStyle = '#2a0f13'; x.fillRect(0, 0, 1150, 675);
     x.fillStyle = '#d9161f'; x.fillRect(0, 0, 1150, 130);
     put('Leaderboard', 44, 68, '82px ' + title, '#fff');
@@ -240,7 +245,7 @@ function build() {
         const y = 224 + i * 80;
         if (r.me) { x.fillStyle = '#6b1c22'; x.beginPath(); x.roundRect(22, y - 37, 1106, 74, 18); x.fill(); }
         put(r.rank, 72, y + 2, '56px ' + title, ['#ffd257', '#dfe3ea', '#e59a5b'][i] || '#cfa9a6', 'center');
-        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
+        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); if (r.own) tick(128 + x.measureText(r.name).width + 36, y); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
       });
       if (v.mine && v.mine.rank > 5) put(`You're #${v.mine.rank} with ${v.mine.pts}`, 575, 640, '800 34px Nunito, system-ui, sans-serif', '#ffd257', 'center');
     }
@@ -1164,7 +1169,7 @@ function showTab(name) {
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
 // The owner's name is fixed, so there is nothing to roll or type once it's on
-function showName() { $('myTag').textContent = board.name(); $('reroll').hidden = $('hasCode').hidden = board.owner(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+function showName() { $('myTag').textContent = board.name(); $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('fCode').hidden = true; $('codeSays').textContent = ''; }
 $('hasCode').addEventListener('click', () => { $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
