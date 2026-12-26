@@ -225,6 +225,12 @@ function build() {
   board.onChange(paintBoard);
   Promise.all(['82px "Lilita One"', '800 46px Nunito'].map(f => document.fonts?.load(f))).then(() => paintBoard(shown), () => {});
 
+  /* ----- mirror on the TV wall, to the right of the TV ----- */
+  const mirror = makeMirror(2.75, 1.12, back + .05, 1.15, 1.95);
+  box(1.27, 2.07, .04, wood, 2.75, 1.12, back + .02);
+  scene.add(mirror.mesh);
+  const player = makePlayer(); scene.add(player.root);
+
   /* ----- rug, couch, lamp ----- */
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
     roughness: 1, bumpMap: carpet.bumpMap, bumpScale: 1,
@@ -337,7 +343,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, ball, dot, robot, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -390,6 +396,86 @@ function makePaddle() {
     x.drawImage(grain.image, 0, 0, w, h); x.fillStyle = '#2c1a10'; x.fillRect(96, 0, 64, h); x.fillStyle = '#7d1f17'; x.fillRect(102, 0, 52, h);
   }) }));
   return g;
+}
+
+/* ---------- mirror ---------- */
+// Draws the room as seen from your eye's reflection behind the wall, looking out through the glass.
+// The glass itself is the near plane, so nothing behind it can get in the way.
+function makeMirror(x, y, z, w, h) {
+  const target = new THREE.WebGLRenderTarget(640, 1088, { type: THREE.HalfFloatType });
+  target.texture.wrapS = THREE.RepeatWrapping; target.texture.repeat.x = -1; target.texture.offset.x = 1;   // left and right swap
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, color: '#eef1f0' }));
+  mesh.position.set(x, y, z);
+  const cam = new THREE.PerspectiveCamera(); cam.rotation.y = Math.PI; cam.layers.enable(2);
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); let n = 0;
+  return {
+    mesh,
+    update(renderer, scene, eye, force) {
+      eye.updateMatrixWorld();
+      const d = eye.position.z - z;
+      if (d < .05 || !fr.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)).intersectsObject(mesh)) return;
+      if (!force && d > 4 && n++ % 2) return;            // far away, every other frame is plenty
+      const ex = eye.position.x, ey = eye.position.y;
+      cam.position.set(ex, ey, z - d); cam.updateMatrixWorld();
+      cam.projectionMatrix.makePerspective(ex - x - w / 2, ex - x + w / 2, y + h / 2 - ey, y - h / 2 - ey, d, d + 20);
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      mesh.visible = false; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
+      renderer.setRenderTarget(null); mesh.visible = true;
+    }
+  };
+}
+
+/* ---------- you: only mirrors can see this (layer 2) ---------- */
+function makePlayer() {
+  const root = new THREE.Group(), M = (color, roughness = .8) => new THREE.MeshStandardMaterial({ color, roughness });
+  const skin = M('#c98d63', .65), hair = M('#231815'), shirt = M('#d2232c'), white = M('#f4efe6'), shorts = M('#22252d'), eye = M('#17120f', .3);
+  const put = (geo, mat, x, y, z, to = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
+  const up = new THREE.Vector3(0, 1, 0);
+  const limb = (a, b, r, mat, to = root) => {
+    const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, p.distanceTo(q), 6, 16), mat);
+    m.position.copy(p).lerp(q, .5); m.quaternion.setFromUnitVectors(up, q.sub(p).normalize()); to.add(m); return m;
+  };
+  // Faces -Z, like the camera does
+  const torso = put(new THREE.CapsuleGeometry(.175, .3, 8, 28), shirt, 0, 1.13, 0); torso.scale.set(1.08, 1, .74);
+  const stripe = put(new THREE.CylinderGeometry(.177, .177, .07, 32, 1, true), white, 0, 1.16, 0); stripe.scale.set(1.08, 1, .74);
+  const hips = put(new THREE.CapsuleGeometry(.165, .08, 6, 24), shorts, 0, .86, 0); hips.scale.set(1.05, 1, .78);
+  put(new THREE.CylinderGeometry(.055, .065, .12, 20), skin, 0, 1.44, 0);
+  const head = new THREE.Group(); head.position.set(0, 1.5, 0); root.add(head);
+  const skull = put(new THREE.SphereGeometry(.135, 32, 24), skin, 0, .11, 0, head); skull.scale.set(.95, 1.1, 1);
+  const cap = put(new THREE.SphereGeometry(.146, 32, 20, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, .135, .012, head); cap.scale.set(.98, 1.05, 1.02); cap.rotation.x = .28;
+  for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2, t = put(new THREE.SphereGeometry(.045, 14, 10), hair, Math.sin(a) * .1, .245 - Math.abs(a) * .018, -Math.cos(a) * .085, head); t.scale.set(1, .8, 1); }
+  const band = put(new THREE.TorusGeometry(.137, .016, 10, 40), white, 0, .165, -.002, head); band.rotation.x = Math.PI / 2; band.scale.set(.98, 1.02, 1.5);
+  for (const s of [-1, 1]) {
+    put(new THREE.SphereGeometry(.028, 14, 10), skin, s * .13, .1, .005, head);
+    const e = put(new THREE.SphereGeometry(.017, 14, 12), eye, s * .048, .108, -.126, head); e.scale.set(.85, 1.25, .5);
+  }
+  put(new THREE.SphereGeometry(.017, 14, 10), skin, 0, .075, -.138, head);
+  const smile = put(new THREE.TorusGeometry(.036, .0055, 8, 20, Math.PI * .8), eye, 0, .058, -.121, head); smile.rotation.set(.2, 0, Math.PI * 1.1);
+  // Right arm holds the paddle up front, left arm hangs loose
+  limb([.2, 1.32, 0], [.3, 1.13, -.02], .062, shirt); limb([.3, 1.13, -.02], [.29, 1.06, -.3], .042, skin);
+  put(new THREE.SphereGeometry(.052, 16, 12), skin, .29, 1.06, -.33);
+  const bat = makePaddle(); bat.position.set(.29, 1.1, -.345); bat.rotation.set(-.15, 0, .12); root.add(bat);
+  const left = new THREE.Group(); left.position.set(-.2, 1.32, 0); root.add(left);
+  limb([0, 0, 0], [-.07, -.2, 0], .062, shirt, left); limb([-.07, -.2, 0], [-.09, -.45, -.05], .042, skin, left); put(new THREE.SphereGeometry(.05, 16, 12), skin, -.09, -.49, -.06, left);
+  const legs = [-1, 1].map(s => {
+    const g = new THREE.Group(); g.position.set(s * .09, .84, 0); root.add(g);
+    limb([0, 0, 0], [0, -.24, 0], .085, shorts, g); limb([0, -.26, 0], [0, -.66, 0], .05, skin, g);
+    put(new THREE.CylinderGeometry(.056, .056, .1, 18), white, 0, -.7, 0, g);
+    const shoe = put(new THREE.CapsuleGeometry(.05, .11, 6, 16), shirt, 0, -.785, -.045, g); shoe.rotation.x = Math.PI / 2;
+    const sole = put(new THREE.CapsuleGeometry(.053, .12, 4, 16), white, 0, -.815, -.045, g); sole.rotation.x = Math.PI / 2; sole.scale.z = .5;
+    return g;
+  });
+  const under = new THREE.Mesh(new THREE.CircleGeometry(.24, 28), new THREE.MeshBasicMaterial({ color: '#1c0f04', transparent: true, opacity: .35, depthWrite: false }));
+  under.rotation.x = -Math.PI / 2; under.position.y = .01; root.add(under);
+  root.traverse(o => o.layers.set(2));
+  return {
+    root,
+    pose(x, z, yaw, pitch, stride, speed) {
+      root.position.set(x, 0, z); root.rotation.y = yaw; head.rotation.x = pitch * .6;
+      const a = calm ? 0 : Math.sin(stride / 2) * .55 * speed;
+      legs[0].rotation.x = a; legs[1].rotation.x = -a; left.rotation.x = -a * .8;
+    }
+  };
 }
 
 /* ---------- the bot ---------- */
@@ -515,9 +601,16 @@ function walk(dt) {
   world.paddle.rotation.set(-.22 + sway.y, -.3 - sway.x, .34 - sway.x * .8);
 }
 function draw() {
-  const { renderer, scene, camera } = world;
+  const { renderer, scene, camera, mirror, player } = world;
+  camera.layers.set(0);
+  if (!match) {
+    player.pose(me.x, me.z, me.yaw, me.pitch, bob, Math.min(1, Math.hypot(vel.x, vel.z) / SPEED));
+    mirror.update(renderer, scene, camera);
+  } else if (match.mirror !== true) {          // too far off to matter in a match, so it is drawn just once
+    match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0, 0, 0); mirror.update(renderer, scene, camera, true);
+  }
   renderer.clear();
-  camera.layers.set(0); renderer.render(scene, camera);
+  renderer.render(scene, camera);
   renderer.clearDepth();
   camera.layers.set(1); renderer.render(scene, camera);
 }
