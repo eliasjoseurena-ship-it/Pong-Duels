@@ -800,7 +800,7 @@ function controls(cv) {
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   document.addEventListener('mousemove', e => { if (playing && !match && document.pointerLockElement === cv) turn(e.movementX, e.movementY, .0022); });
-  addEventListener('keydown', e => { if (playing && !$('options').open && MOVE.includes(e.code) && !e.ctrlKey && !e.metaKey) { keys.add(e.code); e.preventDefault(); }
+  addEventListener('keydown', e => { if (playing && !document.querySelector('dialog[open]') && MOVE.includes(e.code) && !e.ctrlKey && !e.metaKey) { keys.add(e.code); e.preventDefault(); }
     if (match && e.code === 'Space' && e.target === cv) { match.serve(); e.preventDefault(); } });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -834,9 +834,9 @@ $('back').addEventListener('click', () => {
 // Match options: opens over the game and holds you still. Start match begins the duel.
 const opts = $('options');
 $('match').addEventListener('click', () => {
-  if ($('match').textContent !== 'Bot') return;   // the Online table isn't hooked up yet
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
-  document.exitPointerLock?.(); $('tip').classList.add('off'); opts.showModal();
+  document.exitPointerLock?.(); $('tip').classList.add('off');
+  if ($('match').textContent === 'Online') openOnline(); else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
 const choice = { time: 1, level: 1 };       // positions: 3, 5, 10 mins and Easy, Normal, Hard
@@ -861,7 +861,7 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
 });
 $('shut').addEventListener('click', () => opts.close());
 opts.addEventListener('click', e => { if (e.target !== opts) return; const r = opts.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) opts.close(); });
-opts.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
+for (const d of [opts, $('net')]) d.addEventListener('close', () => world?.renderer.domElement.focus({ preventScroll: true }));
 
 board.connect();
 

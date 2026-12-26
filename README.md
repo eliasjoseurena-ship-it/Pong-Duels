@@ -1,6 +1,6 @@
 # Pong Duels
 
-A first-person 3D ping pong game that runs in the browser. Play timed matches against a robot in a cozy basement. The Bot table is playable; the Online table is coming later.
+A first-person 3D ping pong game that runs in the browser. Play timed matches against a robot in a cozy basement. The Bot table is playable; the Online table lets two players meet in a room with a code and password, with online matches coming later.
 
 **Play:** https://eliasjoseurena-ship-it.github.io/Pong-Duels/
 
@@ -19,6 +19,7 @@ A first-person 3D ping pong game that runs in the browser. Play timed matches ag
 - `index.html`: menus, scoreboard and styles
 - `game.js`: the 3D room, controls and match view
 - `match.js`: match rules, ball physics and the bot
+- `online.js`: online rooms. `vendor/peerjs.min.js` (MIT) connects the two players
 - `sound.js`: ball sounds, made in code
 - `update.js`: reloads the home screen app when there is a new version
 - `release.sh`: run before each push to give the version a new number
