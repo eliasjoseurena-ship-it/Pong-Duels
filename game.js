@@ -456,9 +456,13 @@ function makePaddle() {
 // Draws the room as seen from your eye's reflection behind the wall, looking out through the glass.
 // The glass itself is the near plane, so nothing behind it can get in the way.
 function makeMirror(x, y, z, w, h) {
-  const target = new THREE.WebGLRenderTarget(448, 760, { type: THREE.HalfFloatType });
-  target.texture.wrapS = THREE.RepeatWrapping; target.texture.repeat.x = -1; target.texture.offset.x = 1;   // left and right swap
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, color: '#eef1f0' }));
+  // A sharp picture for up close and a small one for across the room, where the mirror is only a few pixels wide
+  const [sharp, small] = [[448, 760], [224, 380]].map(([a, b]) => {
+    const t = new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType });
+    t.texture.wrapS = THREE.RepeatWrapping; t.texture.repeat.x = -1; t.texture.offset.x = 1;   // left and right swap
+    return t;
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sharp.texture, color: '#eef1f0' }));
   mesh.position.set(x, y, z);
   const cam = new THREE.PerspectiveCamera(); cam.rotation.y = Math.PI; cam.layers.enable(2);
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(); let n = 0, seen = '';
@@ -468,14 +472,16 @@ function makeMirror(x, y, z, w, h) {
       eye.updateMatrixWorld();
       const d = eye.position.z - z;
       if (d < .05 || !fr.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)).intersectsObject(mesh)) return;
-      // Redraw only when you have moved, every other frame, and not at all from across the room
+      // Redraw only when something moved, and only every other frame (every third from across the room)
+      const far = d > 4.2;
       const now = [eye.position.x, eye.position.y, d, eye.rotation.y, eye.rotation.x].map(v => v.toFixed(3)).join() + other;
-      if (!force && seen && (n++ % 2 || now === seen || d > 5.5)) return;
+      if (!force && seen && (n++ % (far ? 3 : 2) || now === seen)) return;
       seen = now;
       const ex = eye.position.x, ey = eye.position.y;
       cam.position.set(ex, ey, z - d); cam.updateMatrixWorld();
       cam.projectionMatrix.makePerspective(ex - x - w / 2, ex - x + w / 2, y + h / 2 - ey, y - h / 2 - ey, d, d + 20);
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      const target = far ? small : sharp; mesh.material.map = target.texture;
       mesh.visible = false; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
       renderer.setRenderTarget(null); mesh.visible = true;
     }
