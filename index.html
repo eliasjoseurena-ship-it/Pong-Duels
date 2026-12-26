@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261226-031420">
+<meta name="version" content="20261226-033134">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pong Duels">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV playing classic pong and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a name and password, then see each other walk around the same basement; online matches are not ready yet. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
+<meta name="claude:search" content="Pong Duels, a ping pong game in progress. A red main menu with a Play button leads into a 3D first-person basement you can walk around: grey walls, warm yellow lights, a couch, a TV playing classic pong and two blue ping pong tables marked Bot and Online, a wall mirror that shows your character, and a red paddle in your hand. Near the Bot table, a Bot button lets you pick a time and difficulty, then play a timed table tennis match against a robot, with ball sounds. At the Online table, players can make a room or join one with a name and password, then see each other walk around the same basement; the Bot table then becomes the Play table, where the two of them play a live match. A live leaderboard on the wall ranks the top players. Works with keyboard and mouse, or touch with the phone held sideways.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@800&display=swap">
 <style>
 :root{--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);color-scheme:only light;--red:#d9161f;--line:#e8414a;--deep:#8c0910;--white:#fff}
@@ -117,7 +117,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="back" type="button">Menu</button>
   <!-- Shows when you are close to a table, with its name. Bot opens the match options, Online opens the rooms panel -->
   <button id="match" type="button">Bot</button>
-  <div id="score" aria-label="Score"><b>You <i id="sYou">0</i></b><time id="clock">5:00</time><b><i id="sBot">0</i> Bot</b></div>
+  <div id="score" aria-label="Score"><b>You <i id="sYou">0</i></b><time id="clock">5:00</time><b><i id="sBot">0</i> <span id="foe">Bot</span></b></div>
   <p id="call" role="status"></p>
   <div id="stick"><i></i></div>
   <p id="tip"></p>
@@ -176,7 +176,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   </div>
   <div data-step="in" hidden>
     <h3>You're in the same basement!</h3>
-    <p><span id="inText"></span> Online matches aren't ready yet.</p>
+    <p><span id="inText"></span> Go to the table marked Play to start a match.</p>
     <button class="alt home" type="button">Leave room</button>
   </div>
   <div data-step="none" hidden><p>Online rooms only work on the game's own link, not in this version.</p></div>
@@ -190,11 +190,11 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261226-031420"></script>
-<script src="board.js?v=20261226-031420"></script>
-<script src="sound.js?v=20261226-031420"></script>
-<script src="online.js?v=20261226-031420"></script>
-<script src="game.js?v=20261226-031420"></script>
-<script src="update.js?v=20261226-031420"></script>
+<script src="match.js?v=20261226-033134"></script>
+<script src="board.js?v=20261226-033134"></script>
+<script src="sound.js?v=20261226-033134"></script>
+<script src="online.js?v=20261226-033134"></script>
+<script src="game.js?v=20261226-033134"></script>
+<script src="update.js?v=20261226-033134"></script>
 </body>
 </html>

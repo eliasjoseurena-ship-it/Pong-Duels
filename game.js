@@ -325,7 +325,8 @@ function build() {
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
-  const makeSign = (word, x0) => {
+  const makeSign = (text, x0) => {
+    let word = text;
     const signTex = tex(1024, 384, () => {});
     const letter = () => {
       const x = signTex.image.getContext('2d'); x.clearRect(0, 0, 1024, 384);
@@ -335,7 +336,7 @@ function build() {
     };
     letter(); document.fonts?.load('290px "Lilita One"').then(letter, () => {});
     const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, TZ, false);
-    m.receiveShadow = false; m.renderOrder = 2; return m;
+    m.receiveShadow = false; m.renderOrder = 2; m.userData.write = w => { word = w; letter(); }; return m;
   };
   const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X)];
 
@@ -712,7 +713,9 @@ function draw() {
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
 const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0 };
 function movePal(dt) {
-  const f = world.friend; f.root.visible = pal.on && pal.seen; if (!f.root.visible) return;
+  const f = world.friend;
+  if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
+  f.root.visible = pal.on && pal.seen; if (!f.root.visible) return;
   const k = 1 - Math.exp(-11 * dt), t = pal.to, px = pal.x, pz = pal.z;
   pal.x += (t.x - px) * k; pal.z += (t.z - pz) * k; pal.pitch += (t.pitch - pal.pitch) * k;
   pal.yaw += Math.atan2(Math.sin(t.yaw - pal.yaw), Math.cos(t.yaw - pal.yaw)) * k;      // the short way round
@@ -728,16 +731,36 @@ function standBy(t) {
     if (!blocked(x, z)) { Object.assign(me, { x, z, yaw: Math.atan2(x - t.x, z - t.z), pitch: -.08 }); vel.x = vel.z = 0; return; }
   }
 }
+// While a friend is in the room, the Bot table is the Play table
+function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
+// Puts both of you in a match. ask: you pressed it, so tell the other phone
+function startDuo(ask) {
+  if (ask) online.send({ t: 'start' });
+  if (!playing) start(false);
+  if (!world) return;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close(d.id === 'over' ? 'again' : '');
+  document.exitPointerLock?.(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
+  startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
+}
 online.onIn = host => {
   Object.assign(pal, { on: true, seen: false, to: null, host });
   if (world) { world.player.color(host ? RED : BLUE); world.friend.color(host ? BLUE : RED); world.own.userData.sleeve.material.color.set(host ? RED : BLUE); }
+  lobby(true);
   call(host ? 'Your friend is here!' : "You're in!", 2200);
 };
 online.onOut = left => {
   pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; world.player.color(RED); world.own.userData.sleeve.material.color.set(RED); }
+  lobby(false);
+  if (match?.remote) {
+    if (match.phase === 'over') $('again').hidden = true; else endMatch();
+  }
   if (left) call('Your friend left', 2200);
 };
 online.onData = m => {
+  if (!m || !pal.on) return;
+  if (m.t === 'start') { if (!(match?.remote && match.phase === 'ready')) startDuo(false); return; }      // both pressed Play at once: one match is enough
+  if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
+  if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call('Your friend quit the match', 2200); } return; }
   const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
   const lim = (n, a) => Math.max(-a, Math.min(a, n));
   pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5), duel: m.duel === true };
@@ -747,9 +770,10 @@ online.onData = m => {
   Object.assign(pal, pal.to, { seen: true, swing: 0 });
 };
 setInterval(() => {
+  if (pal.on && match?.remote) { online.send({ t: 'm', k: 'p', x: match.px }); return; }
   // The one who joined stays unseen until they've been placed next to the other
   if (pal.on && (pal.host || pal.seen)) online.send(match ? { t: 'at', x: match.px - .3, z: match.PZ + .45, yaw: 0, pitch: -.2, duel: true, hits } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, hits });
-}, 66);
+}, 50);
 
 let last = 0;
 // If the phone can't keep up, draw slightly less sharp. If that doesn't help (a phone in Low Power Mode
@@ -801,18 +825,19 @@ function showRecord() {
   $('record').textContent = `Record: ${num(rec.w, ['win', 'wins'])} \u00b7 ${num(rec.d, ['draw', 'draws'])} \u00b7 ${num(rec.l, ['loss', 'losses'])}`;
 }
 function call(text, ms = 1100) { $('call').textContent = text; $('call').classList.add('on'); clearTimeout(callTimer); callTimer = setTimeout(() => $('call').classList.remove('on'), ms); }
-function startMatch(from) {
-  const level = choice.level, mins = MINS[choice.time];
+const DUO_MINS = 3;
+function startMatch(from, remote = null) {
+  const level = remote ? 1 : choice.level, mins = remote ? DUO_MINS : MINS[choice.time], foe = remote ? 'Friend' : 'Bot';
   match = createMatch({
-    seconds: from ? from.left : mins * 60, level, you: from?.you, bot: from?.bot,
+    seconds: from ? from.left : mins * 60, level, you: from?.you, bot: from?.bot, remote,
     on(type, who, why) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
         sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
       if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') { swing = 1; hits++; } else botSwing = 1; world.robot.face(level); }
-      if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call("Bot's serve", 800); }
+      if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call(`${foe}'s serve`, 800); }
       if (type === 'point') {
-        call(why === 'out' ? (who === 'you' ? 'Bot hit it out!' : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : "Bot's point");
+        call(why === 'out' ? (who === 'you' ? `${foe} hit it out!` : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : `${foe}'s point`);
         world.robot.face(level, who === 'bot' ? 'glad' : 'sad');
       }
       if (type === 'over') finish();
@@ -822,19 +847,27 @@ function startMatch(from) {
   Object.assign(pad, { id: null, up: 0 }); swing = botSwing = 0; camX = 0;
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
-  for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = true;
+  for (const o of [world.ball, world.dot, world.own]) o.visible = true;
+  world.robot.root.visible = !remote; $('foe').textContent = foe;
   for (const g of world.signs) g.visible = false;
   $('tip').textContent = touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power';
   $('tip').classList.remove('off'); clearTimeout(tipTimer); tipTimer = setTimeout(() => $('tip').classList.add('off'), 6000);
   call('Get ready', 1300);
 }
 function endMatch() {
+  if (match?.remote && match.phase !== 'over') online.send({ t: 'quit' });
   match = null; document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
   for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false;
   for (const g of world.signs) g.visible = true; keys.clear();
 }
 function finish() {
   const { you, bot, mins, level } = match, won = you > bot, draw = you === bot;
+  $('again').hidden = false;
+  if (match.remote) {                          // friend matches don't count for the bot record or the leaderboard
+    $('overT').textContent = won ? 'You win!' : draw ? "It's a draw" : 'Friend wins';
+    $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, ${DUO_MINS} mins`; $('overBoard').textContent = '';
+    $('call').classList.remove('on'); $('over').showModal(); return;
+  }
   rec[won ? 'w' : draw ? 'd' : 'l']++;
   const b = rec.best[mins], best = !b || you - bot > b[0] - b[1];
   if (best) rec.best[mins] = [you, bot];
@@ -863,7 +896,8 @@ function duel(dt, now) {
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   m.aim += side * 2.4 * dt;
   pad.up *= Math.exp(-5 * dt); m.power = Math.min(1, Math.max(pad.up / 1.6, keys.has('KeyW') || keys.has('ArrowUp') ? .8 : 0));
-  if (!upright.matches) m.step(dt);
+  if (m.remote || !upright.matches) m.step(dt);            // a friend's match can't be paused
+  if (m.remote && m.quiet > 5) call('Waiting for your friend\u2026', 400);
   $('sYou').textContent = m.you; $('sBot').textContent = m.bot;
   const s = Math.ceil(m.left); $('clock').textContent = m.left > 0 ? `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` : 'Last';
   // Camera stands behind your end and leans with the paddle
@@ -883,7 +917,7 @@ function duel(dt, now) {
   const over = Math.abs(b.x - TABLE.x) < TABLE.w / 2 && Math.abs(b.z - TABLE.z) < TABLE.l / 2;
   dot.position.set(b.x, over ? TABLE.h + .003 : .009, b.z); dot.scale.setScalar(1 + Math.max(0, b.y - TABLE.h) * .8);
   dot.visible = b.y > (over ? TABLE.h : 0);
-  robot.pose(m.bx, m.by, m.BZ, botSwing, now, Math.max(dt, .001));
+  if (!m.remote) robot.pose(m.bx, m.by, m.BZ, botSwing, now, Math.max(dt, .001));
 }
 function padDown(e) {
   if (pad.id !== null && e.pointerType !== 'mouse') return;
@@ -968,7 +1002,8 @@ const opts = $('options');
 $('match').addEventListener('click', () => {
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
   document.exitPointerLock?.(); $('tip').classList.add('off');
-  if ($('match').textContent === 'Online') openOnline(); else opts.showModal();
+  if ($('match').textContent === 'Play') { sound.wake(); startDuo(true); }
+  else if ($('match').textContent === 'Online') openOnline(); else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
 const choice = { time: 1, level: 1 };       // positions: 3, 5, 10 mins and Easy, Normal, Hard
@@ -983,7 +1018,7 @@ for (const row of ['time', 'level']) $(row).addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) pick(row, [...$(row).children].indexOf(b));
 });
 $('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch(); });
-$('again').addEventListener('click', () => { sound.wake(); $('over').close('again'); startMatch(); });
+$('again').addEventListener('click', () => { sound.wake(); if (match?.remote) startDuo(true); else { $('over').close('again'); startMatch(); } });
 $('leave').addEventListener('click', () => $('over').close());
 $('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; world.renderer.domElement.focus({ preventScroll: true }); });
 showRecord();
@@ -999,7 +1034,7 @@ board.connect();
 
 // Keep your spot when a new version of the page loads
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && match.phase !== 'over' ? { you: match.you, bot: match.bot, left: match.left } : null }));
+hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot, left: match.left } : null }));
 const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ([0, 1, 2].includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }
