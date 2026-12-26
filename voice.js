@@ -1,16 +1,13 @@
 /* Voice chat with the friend in your room. The sound goes over the connection the two phones already have: encrypted, never through a server,
    never recorded. The microphone is off until you tap it.
-   The first tap opens it. After that, off only silences it (your friend gets silence), so turning it on again is instant and the phone doesn't ask again.
-   Closing the game lets go of it, and so does going to the menu or another app, except on iPhones (see rest).
+   Off always really closes it, so the phone's microphone light goes out too. So does going to the menu or leaving the app.
    It can be on before your friend comes in or after they leave: then nothing is sent anywhere until a friend is in the room.
    Nothing is set up until one of you turns a mic on. Then the one who made the room offers a sound channel and the other answers;
    after that, a mic going on or off only swaps what goes into that channel. */
 const voice = (() => {
   const el = new Audio(); el.autoplay = true; el.setAttribute('playsinline', '');      // plays your friend
   let room = null;               // { host, pc, sender, timer } while a friend is here
-  let mic = null, line = null, asking = false,      // line: the open microphone, also while it's silenced. mic: the same, only while it's on
-      ear = null, ctx = null, gain = null, from = null, talking = false, muted = false, volume = 1;
-  const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let mic = null, asking = false, ear = null, ctx = null, gain = null, from = null, talking = false, muted = false, volume = 1;
   const them = { mic: false, talk: false };
   const api = { onChange() {}, onNote() {}, supported: !!(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection) };
   const tell = m => online.send({ t: 'voice', ...m });
@@ -65,41 +62,34 @@ const voice = (() => {
     }, 100);
     ear = () => { clearInterval(id); src.disconnect(); };
   }
-  const live = () => line?.getAudioTracks()[0]?.readyState === 'live';
-  function hush() {                                         // off, but kept ready
-    asking = false; if (mic) { for (const t of mic.getTracks()) t.enabled = false; mic = null; }
-    talking = false; state();
-  }
-  function off() {                                          // lets go of the microphone
-    hush(); if (!line) return;
-    for (const t of line.getTracks()) t.stop(); ear?.(); ear = line = null; room?.sender?.replaceTrack(null).catch(() => {});
+  function off() {                                          // closes the microphone for real, it isn't just silenced
+    const was = mic; asking = false; mic = null; talking = false;
+    if (was) { for (const t of was.getTracks()) { t.enabled = false; t.stop(); } ear?.(); ear = null; room?.sender?.replaceTrack(null).catch(() => {}); }
+    state();
   }
   async function toggle() {
-    if (mic || asking) { hush(); return; }
-    if (live()) { mic = line; track().enabled = true; try { audio(); } catch {} state(); send(); const t = track(); setTimeout(() => { if (t.muted && track() === t) { off(); toggle(); } }, 1500); return; }      // muted: the phone took it away meanwhile
+    if (mic || asking) { off(); return; }
     const turn = asking = {}; api.onChange(); try { audio(); } catch {}      // the button shows it right away; phones take a moment to open a microphone
     let got; try { got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) { if (asking === turn) { asking = false; api.onChange(); api.onNote(e.name === 'NotFoundError' ? 'No microphone found' : "The microphone is blocked. Allow it for this page in your phone or browser settings"); } return; }
     if (asking !== turn) { for (const t of got.getTracks()) t.stop(); return; }      // switched off or left while the phone was opening it
-    ear?.(); ear = null; asking = false; mic = line = got; track().addEventListener('ended', () => { if (line === got) off(); });
+    asking = false; mic = got; track().addEventListener('ended', () => { if (mic === got) off(); });
     try { hear(); } catch {}
     state(); send();
   }
-  // Off when you leave the room or the app. iPhones ask again every time a microphone is opened after that, so there it's only silenced
-  const rest = () => IPHONE ? hush() : off();
   // Puts the microphone on the line to your friend, if there is one
   function send() {
     if (!room) return;
     room.sender?.replaceTrack(track()).catch(() => {});
     offer().catch(e => { console.error(e); api.onNote("Voice couldn't connect on this phone"); });
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') rest(); });      // never listens in the background. iPhones pause it themselves, and would ask again
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') off(); });      // never listens in the background
   addEventListener('pagehide', off);
 
   return Object.assign(api, {
     start(host) { room = { host }; loud(); state(); if (mic) send(); },
     stop() { clearTimeout(room?.timer); room = null; from?.disconnect(); from = null; el.pause(); el.srcObject = null; them.mic = them.talk = false; api.onChange(); },
-    take, toggle, off, rest, mute() { muted = !muted; loud(); play(); api.onChange(); }, volume(v) { volume = v; loud(); },
+    take, toggle, off, mute() { muted = !muted; loud(); play(); api.onChange(); }, volume(v) { volume = v; loud(); },
     now: () => ({ mic: !!mic, waiting: !!asking, talking, muted, them: { ...them } })
   });
 })();

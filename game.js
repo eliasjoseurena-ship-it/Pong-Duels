@@ -1231,7 +1231,7 @@ function start(fromClick) {
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
 $('back').addEventListener('click', () => {
   if (match) { endMatch(); resume(); return; }
-  voice.rest(); playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
+  voice.off(); playing = false; keys.clear(); document.exitPointerLock?.(); document.body.classList.remove('playing'); $('play').focus();
 });
 
 // Match options: opens over the game and holds you still. Start match begins the duel.
