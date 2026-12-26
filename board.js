@@ -9,7 +9,7 @@ const WIN_POINTS = [1, 2, 3];              // Easy, Normal, Hard
 // A made-up score that passes those checks is still possible. Put its id in BANNED to take it off the wall.
 const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/';
 const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
-// Players pick from these words, so nobody can put a real name or a bad word on the wall
+// Everyone starts with a random name from these words. They can type their own instead, which goes through the filter in names.js
 const NAME_A = ['Turbo', 'Spicy', 'Sneaky', 'Mighty', 'Cosmic', 'Golden', 'Rapid', 'Lucky', 'Funky', 'Epic', 'Icy', 'Sleepy', 'Wild', 'Shadow', 'Neon', 'Thunder', 'Jumpy', 'Royal', 'Silent', 'Hyper', 'Crispy', 'Laser', 'Brave', 'Dizzy', 'Mega', 'Salty', 'Electric', 'Cheesy', 'Stormy', 'Ultra', 'Fuzzy', 'Magic', 'Swift', 'Grumpy', 'Super', 'Jolly', 'Atomic', 'Smooth', 'Chilly', 'Zesty'];
 const NAME_B = ['Taco', 'Panda', 'Ninja', 'Paddle', 'Shark', 'Waffle', 'Falcon', 'Robot', 'Tiger', 'Pickle', 'Wizard', 'Dragon', 'Penguin', 'Comet', 'Nacho', 'Viper', 'Yeti', 'Llama', 'Rocket', 'Donut', 'Wolf', 'Gecko', 'Pirate', 'Noodle', 'Eagle', 'Burrito', 'Cobra', 'Koala', 'Pretzel', 'Phoenix', 'Bean', 'Raptor', 'Muffin', 'Otter', 'Titan', 'Mango', 'Moose', 'Knight', 'Cookie', 'Lizard'];
 // One name isn't in the lists: the owner's. Typing the owner's code unlocks this key, which signs "this player is the owner". Every phone
@@ -65,18 +65,22 @@ const board = window.claude?.use ? (() => {
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const idOf = async pub => [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw(pub)))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
-  // me: { a, b, n: name, key, pub, id, pts, wins, draws, losses, born, row }. Your own phone keeps your score
+  // me: { a, b, n: random name, w: typed name, if any, key, pub, id, pts, wins, draws, losses, born, row }. Your own phone keeps your score
   const me = { pts: 0, wins: 0, draws: 0, losses: 0, ...get(KEY) };
-  const roll = () => { me.a = pick(NAME_A.length); me.b = pick(NAME_B.length); me.n = 1 + pick(99); put(KEY, me); };
+  const roll = () => { me.a = pick(NAME_A.length); me.b = pick(NAME_B.length); me.n = 1 + pick(99); delete me.w; put(KEY, me); };
   if (!NAME_A[me.a] || !NAME_B[me.b] || !(me.n >= 1 && me.n <= 99)) roll();
-  const nameOf = d => d.own ? OWNER.name : `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}`;
+  if (me.w && names.check(me.w).name !== me.w) delete me.w;
+  const nameOf = d => d.own ? OWNER.name : d.w || `${NAME_A[d.a]} ${NAME_B[d.b]} ${d.n}`;
   const rows = new Map(), links = new Map();                 // rows: id -> { pts, ..., t, text }. links: server -> open socket
   let draw = () => {}, state = 'wait', late = 0, started = false;
 
   const ownerText = id => enc.encode('pong-duels-owner:' + id);
   const isOwner = async (stamp, id) => crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(OWNER.pub), EC, false, ['verify']), raw(stamp), ownerText(id));
 
-  // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature, o: owner's stamp, if any }
+  // A typed name is signed together with the row's id and time, so nobody can stick a name on someone else
+  const nameText = (id, t, w) => enc.encode(`pong-duels-name:${id}:${t}:${w}`);
+  // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature, w: typed name, z: its signature, o: owner's stamp, if any }
+  // The owner isn't on the wall. Their row still travels, so phones know to hide it and an older copy of it can't come back
   async function check(text, id) {
     if (text.length > 600) return null;
     const m = JSON.parse(text), d = m.d;
@@ -87,11 +91,13 @@ const board = window.claude?.use ? (() => {
     const key = await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']);
     if (!await crypto.subtle.verify(SIGN, key, raw(m.s), enc.encode(JSON.stringify(d)))) return null;
     const own = typeof m.o === 'string' && await isOwner(m.o, id).catch(() => false);
-    return { id, pts, wins, draws, losses, a, b, n, t, text, own };
+    // A name that doesn't pass the filter is dropped, and the random one shows
+    const w = typeof m.w === 'string' && names.check(m.w).name === m.w && await crypto.subtle.verify(SIGN, key, raw(m.z), nameText(id, t, m.w)).catch(() => false) ? m.w : undefined;
+    return { id, pts, wins, draws, losses, a, b, n, w, t, text, own };
   }
   const sorted = () => [...rows.values()].sort((x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t);
   const view = () => {
-    const all = sorted(), at = all.findIndex(r => r.id === me.id);
+    const all = sorted().filter(r => !r.own), at = all.findIndex(r => r.id === me.id);
     return { state: state === 'live' ? (links.size ? 'live' : all.length ? 'saved' : 'slow') : all.length ? 'saved' : state, top: all.slice(0, 5).map((r, i) => ({ ...r, rank: i + 1, me: i === at, name: nameOf(r) })), mine: at < 0 ? null : { ...all[at], rank: at + 1 } };
   };
   const show = () => { clearTimeout(late); late = setTimeout(() => { put(SEEN, sorted().slice(0, KEEP).map(r => [r.id, r.text])); draw(view()); }, 250); };
@@ -127,7 +133,7 @@ const board = window.claude?.use ? (() => {
           wait = 3000; links.set(url, ws); state = 'live'; show();
           // Give the server a moment to send what it has, then put back anything it's missing. Random waits, so phones don't all do it at once
           setTimeout(() => {
-            if (me.row) if ((got.get(me.id) || '') !== me.row) publish(ws, me.id, me.row);
+            if (me.row && got.get(me.id) !== me.row) publish(ws, me.id, me.row);
             setTimeout(() => { for (const r of sorted().slice(0, 25)) if (got.get(r.id) !== r.text) publish(ws, r.id, r.text); }, 4000 + pick(20000));
           }, 2500);
         } else if (type >> 4 === 3 && count++ < 3000) {
@@ -149,7 +155,10 @@ const board = window.claude?.use ? (() => {
     await ready();
     if (!me.wins) { put(KEY, me); return; }                 // the wall is for people with a win
     const d = [me.pts, me.wins, me.draws, me.losses, me.a, me.b, me.n, me.born, Date.now()], key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
-    me.row = JSON.stringify({ k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))), ...(me.own && { o: me.own }) }); put(KEY, me);
+    const m = { k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))) }, w = !me.own && me.w;
+    if (me.own) m.o = me.own;
+    if (w) Object.assign(m, { w, z: b64(await crypto.subtle.sign(SIGN, key, nameText(me.id, d[8], w))) });
+    me.row = JSON.stringify(m); put(KEY, me);
     await take(me.id, me.row); for (const ws of links.values()) publish(ws, me.id, me.row);
   }
   let saving = Promise.resolve(), timer;
@@ -161,7 +170,12 @@ const board = window.claude?.use ? (() => {
       await sign(); return true;
     } catch { return false; }
   });
-  function rename() { roll(); clearTimeout(timer); timer = setTimeout(() => queue(() => sign().catch(() => {})), 1200); return nameOf(me); }
+  // A new random name, or the one the player typed. Gives { name }, or { error } if the filter says no
+  function rename(text) {
+    if (text === undefined) roll();
+    else { const r = names.check(text); if (r.error) return r; me.w = r.name; put(KEY, me); }
+    clearTimeout(timer); timer = setTimeout(() => queue(() => sign().catch(() => {})), 1200); return { name: nameOf(me) };
+  }
   // The owner's code. Resolves to true if it was right; from then on this phone plays under the owner's name
   const claim = code => queue(async () => {
     try {
@@ -176,7 +190,7 @@ const board = window.claude?.use ? (() => {
   // so repeating something the owner said in another room doesn't work
   const answer = q => enc.encode('pong-duels-hello:' + q);
   async function hello(q) {
-    const m = { d: [me.a, me.b, me.n] };
+    const m = { d: [me.a, me.b, me.n], ...(me.w && !me.own && { w: me.w }) };
     if (me.own && typeof q === 'string' && q.length < 80) {
       const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
       Object.assign(m, { k: me.pub, o: me.own, s: b64(await crypto.subtle.sign(SIGN, key, answer(q))) });
@@ -189,7 +203,7 @@ const board = window.claude?.use ? (() => {
     if (![a, b, n].every(Number.isSafeInteger) || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99) return null;
     const proof = async () => await isOwner(m.o, await idOf(m.k)) && crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']), raw(m.s), answer(q));
     const own = !!m.o && await proof().catch(() => false);
-    return { name: nameOf({ a, b, n, own }), own };
+    return { name: nameOf({ a, b, n, own, w: typeof m.w === 'string' ? names.check(m.w).name : '' }), own };
   }
   function connect() {
     if (started) return; started = true;

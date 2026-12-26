@@ -250,7 +250,7 @@ function build() {
         const y = 224 + i * 80;
         if (r.me) { x.fillStyle = '#6b1c22'; x.beginPath(); x.roundRect(22, y - 37, 1106, 74, 18); x.fill(); }
         put(r.rank, 72, y + 2, '56px ' + title, ['#ffd257', '#dfe3ea', '#e59a5b'][i] || '#cfa9a6', 'center');
-        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); if (r.own) tick(x, 128 + x.measureText(r.name).width + 36, y); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
+        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
       });
       if (v.mine && v.mine.rank > 5) put(`You're #${v.mine.rank} with ${v.mine.pts}`, 575, 640, '800 34px Nunito, system-ui, sans-serif', '#ffd257', 'center');
     }
@@ -495,6 +495,7 @@ function makeTag() {
   s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false;
   const write = () => {
     const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
+    const wide = x.measureText(name).width; if (wide > 520) x.font = `800 ${46 * 520 / wide | 0}px Nunito, system-ui, sans-serif`;
     const t = x.measureText(name).width, w = t + (own ? 54 : 0), left = 320 - w / 2;
     x.fillStyle = 'rgba(32,11,14,.8)'; x.beginPath(); x.roundRect(left - 26, 4, w + 52, 72, 36); x.fill();
     x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40); map.needsUpdate = true;
@@ -1064,7 +1065,7 @@ function finish() {
   $('final').textContent = `${you}\u2013${bot}`;
   $('overNote').textContent = `${LEVELS[level].name}, first to ${target}${best && b ? '. New best!' : ''}`;
   const gain = won ? WIN_POINTS[level] : 0;
-  $('overBoard').textContent = !board.hosted ? '' : gain ? `+${gain} leaderboard ${gain === 1 ? 'point' : 'points'}` : 'Win to earn leaderboard points';
+  $('overBoard').textContent = !board.hosted || board.owner?.() ? '' : gain ? `+${gain} leaderboard ${gain === 1 ? 'point' : 'points'}` : 'Win to earn leaderboard points';
   const line = $('overBoard').textContent;
   board.add(won ? 'w' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
   $('call').classList.remove('on'); $('over').showModal();
@@ -1245,14 +1246,16 @@ function showTab(name) {
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
 // The owner's name is fixed, so there is nothing to roll or type once it's on
-function showName() { $('myTag').textContent = board.name(); $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('fCode').hidden = true; $('codeSays').textContent = ''; }
-$('hasCode').addEventListener('click', () => { $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
+function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+$('hasCode').addEventListener('click', () => { $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
   $('codeSays').textContent = 'Checking...';
   if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); dress(); sayName(); } else $('codeSays').textContent = "That code didn't work";
 });
-$('reroll').addEventListener('click', () => { $('myTag').textContent = board.rename(); dress(); sayName(); });
+const renamed = r => { $('codeSays').textContent = r.error || ''; if (r.error) return false; $('myTag').textContent = r.name; dress(); sayName(); return true; };
+$('reroll').addEventListener('click', () => renamed(board.rename()));
+$('fName').addEventListener('submit', e => { e.preventDefault(); if ($('newTag').value.trim() && renamed(board.rename($('newTag').value))) { $('newTag').value = ''; $('newTag').blur(); $('codeSays').textContent = 'Saved!'; } });
 $('dressed').addEventListener('click', () => $('dress').close());
 $('dress').addEventListener('close', () => document.body.classList.remove('dressing'));
 for (const d of [opts, $('net'), $('dress')]) d.addEventListener('close', resume);
