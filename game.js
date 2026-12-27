@@ -259,7 +259,7 @@ function build() {
         const y = 224 + i * 80;
         if (r.me) { x.fillStyle = '#6b1c22'; x.beginPath(); x.roundRect(22, y - 37, 1106, 74, 18); x.fill(); }
         put(r.rank, 72, y + 2, '56px ' + title, ['#ffd257', '#dfe3ea', '#e59a5b'][i] || '#cfa9a6', 'center');
-        x.font = text; put(fit(r.name, 610), 128, y + 2, text, '#fff'); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
+        x.font = text; const name = fit(r.name, r.og ? 510 : 610); put(name, 128, y + 2, text, '#fff'); if (r.og) badge(x, 128 + x.measureText(name).width + 18, y, 48); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
       });
       if (v.mine && v.mine.rank > 5) put(`You're #${v.mine.rank} with ${v.mine.pts}`, 575, 640, '800 34px Nunito, system-ui, sans-serif', '#ffd257', 'center');
     }
@@ -539,17 +539,22 @@ function tick(x, cx, cy) {
 /* ---------- name tags ---------- */
 // Floats over a player's head and always faces whoever is looking. Hidden until it has a name
 const tags = [];
+// The gold OG badge, h pixels high with its left edge at x0. Returns how wide it is
+function badge(x, x0, cy, h) {
+  const w = h * 1.5; x.save(); x.fillStyle = '#ffc93c'; x.beginPath(); x.roundRect(x0, cy - h / 2, w, h, h * .28); x.fill();
+  x.fillStyle = '#4a2600'; x.font = `${h * .7 | 0}px "Lilita One", "Arial Black", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('OG', x0 + w / 2, cy + h * .05); x.restore(); return w;
+}
 function makeTag() {
   const cv = document.createElement('canvas'); cv.width = 640; cv.height = 80;
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
-  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false, mic = 0;      // mic: 1 on, 2 talking
+  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false, mic = 0, og = false;      // mic: 1 on, 2 talking
   const write = () => {
     const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
-    const wide = x.measureText(name).width; if (wide > 520) x.font = `800 ${46 * 520 / wide | 0}px Nunito, system-ui, sans-serif`;
-    const t = x.measureText(name).width, w = t + (own ? 54 : 0) + (mic ? 44 : 0), left = 320 - w / 2;
+    const wide = x.measureText(name).width; const most = og ? 450 : 490; if (wide > most) x.font = `800 ${46 * most / wide | 0}px Nunito, system-ui, sans-serif`;
+    const t = x.measureText(name).width, w = t + (own ? 54 : 0) + (og ? 84 : 0) + (mic ? 44 : 0), left = 320 - w / 2;
     x.fillStyle = 'rgba(32,11,14,.8)'; x.beginPath(); x.roundRect(left - 26, 4, w + 52, 72, 36); x.fill();
-    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40);
+    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40); if (og) badge(x, left + t + 14, 40, 44);
     if (mic) {
       const c = left + w - 14; x.fillStyle = x.strokeStyle = mic > 1 ? '#5be37d' : '#cfa9a6'; x.lineWidth = 5; x.lineCap = 'round';
       x.beginPath(); x.roundRect(c - 8, 16, 16, 28, 8); x.fill(); x.beginPath(); x.arc(c, 36, 15, 0, Math.PI); x.moveTo(c, 51); x.lineTo(c, 60); x.stroke();
@@ -559,7 +564,7 @@ function makeTag() {
   document.fonts?.load('800 46px Nunito').then(() => name && write(), () => {});
   const tag = {
     sprite: s,
-    set(n, o = false, m = 0) { s.visible = !!n; if (n && (n !== name || o !== own || m !== mic)) { name = n; own = o; mic = m; write(); } },
+    set(n, o = false, m = 0, g = false) { s.visible = !!n; if (n && (n !== name || o !== own || m !== mic || g !== og)) { name = n; own = o; mic = m; og = g; write(); } },
     // Grows a little with distance, so it can be read from across the room
     size(d) { const k = Math.max(1, d / 2.4) * .16; s.scale.set(k * 8, k, 1); },
     flip(on) { map.repeat.x = on ? -1 : 1; map.offset.x = on ? 1 : 0; }      // the mirror swaps left and right, so this keeps names readable in it
@@ -780,19 +785,19 @@ function makeRobot(dotTex) {
   const face = (level, mood = '') => {
     const x = faceTex.image.getContext('2d'); x.clearRect(0, 0, 512, 288);
     x.fillStyle = '#17181d'; x.beginPath(); x.roundRect(6, 6, 500, 276, 110); x.fill();
-    x.fillStyle = x.strokeStyle = ['#ffd257', '#ffffff', '#ff4a40'][level]; x.lineWidth = 22; x.lineCap = 'round';
+    x.fillStyle = x.strokeStyle = ['#ffd257', '#ffffff', '#ff4a40', '#c35bff'][level]; x.lineWidth = 22; x.lineCap = 'round';
     for (const s of [-1, 1]) {
       const cx = 256 + s * 92;
       if (mood === 'glad') { x.beginPath(); x.arc(cx, 150, 40, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); }
       else if (mood === 'sad') { x.beginPath(); x.moveTo(cx - 34, 140 + s * 8); x.lineTo(cx + 34, 140 - s * -8); x.stroke(); }
       else {
         x.beginPath(); x.ellipse(cx, 134, 27, 40, 0, 0, 7); x.fill();
-        if (level === 2) { x.save(); x.fillStyle = '#17181d'; x.beginPath(); x.moveTo(cx - 50, 134 - (s < 0 ? 62 : 6)); x.lineTo(cx + 50, 134 - (s < 0 ? 6 : 62)); x.lineTo(cx + 50, 60); x.lineTo(cx - 50, 60); x.fill(); x.restore(); }
+        if (level >= 2) { x.save(); x.fillStyle = '#17181d'; x.beginPath(); x.moveTo(cx - 50, 134 - (s < 0 ? 62 : 6)); x.lineTo(cx + 50, 134 - (s < 0 ? 6 : 62)); x.lineTo(cx + 50, 60); x.lineTo(cx - 50, 60); x.fill(); x.restore(); }
       }
     }
     x.lineWidth = 14; x.beginPath();
     if (mood === 'sad') x.arc(256, 246, 34, Math.PI * 1.2, Math.PI * 1.8);
-    else if (level === 2 && !mood) { x.moveTo(226, 218); x.lineTo(286, 218); }
+    else if (level >= 2 && !mood) { x.moveTo(226, 218); x.lineTo(286, 218); }
     else x.arc(256, 192, 36, Math.PI * .2, Math.PI * .8);
     x.stroke(); faceTex.needsUpdate = true;
   };
@@ -924,7 +929,7 @@ function draw() {
 }
 /* ---------- a friend in your basement ---------- */
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', own: false, q: '', asked: null, theme: '' };      // theme: the room's, which both of you see. q: what we asked them, asked: what they asked us
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', own: false, og: false, q: '', asked: null, theme: '' };      // theme: the room's, which both of you see. q: what we asked them, asked: what they asked us
 function movePal(dt) {
   const f = world.friend;
   if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
@@ -958,8 +963,8 @@ function dress() {
 function nameTags() {
   if (!world) return;
   const v = voice.now(), level = (on, talk) => on ? talk ? 2 : 1 : 0;
-  if (board.name) world.player.tag.set(set.names && board.name(), board.owner(), level(v.mic, v.talking));
-  world.friend.tag.set(set.names && pal.name, pal.own, level(v.them.mic, v.them.talk));
+  if (board.name) world.player.tag.set(set.names && board.name(), board.owner(), level(v.mic, v.talking), board.og());
+  world.friend.tag.set(set.names && pal.name, pal.own, level(v.them.mic, v.them.talk), pal.og);
 }
 // Your basement's theme. In a room both players see the same one: the host's, until either of you picks another
 const THEME_KEY = 'pong-duels-theme'; let myTheme = THEMES[0].id;
@@ -987,7 +992,7 @@ function startDuo(ask) {
   startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
 }
 online.onIn = host => {
-  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', own: false, q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, theme: host ? myTheme : '' });
+  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', own: false, og: false, q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, theme: host ? myTheme : '' });
   if (host) online.send({ t: 'theme', id: myTheme });
   dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
   lobby(true); voice.start(host);
@@ -1103,7 +1108,7 @@ function startMatch(from, remote = null) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
         sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
-      if (type === 'hit') { $('call').classList.remove('on'); if (why) call(ABILITIES[why].name + '!', 700); if (who === 'you') { swing = 1; hits++; if (why !== undefined) charge(why); } else botSwing = 1; world.robot.face(level); }
+      if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') { swing = 1; hits++; if (why !== undefined) charge(why); } else botSwing = 1; world.robot.face(level); }
       if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call(`${foe()}'s serve`, 800); }
       if (type === 'point') {
         call(why === 'out' ? (who === 'you' ? `${foe()} hit it out!` : 'Out!') : why === 'net' ? 'Net!' : who === 'you' ? 'Your point!' : `${foe()}'s point`);
@@ -1128,12 +1133,18 @@ function endMatch() {
   for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false; world.paddle.scale.setScalar(big = 1);
   for (const g of world.signs) g.visible = true; keys.clear();
 }
+// Puts the match on the leaderboard and says so. level: null for a match against a friend
+function sayBoard(won, level) {
+  const gain = won ? pointsFor(level) : 0, line = !board.hosted || board.owner?.() ? '' : gain ? `+${gain} leaderboard ${gain === 1 ? 'point' : 'points'}` : 'Win to earn leaderboard points';
+  $('overBoard').textContent = line;
+  board.add(won ? 'w' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
+}
 function finish() {
   const { you, bot, goal, target, level } = match, won = you > bot, before = myLevel().n;
   $('again').hidden = false;
-  if (match.remote) {                          // friend matches count for your level, not for the bot record or the leaderboard
+  if (match.remote) {                          // friend matches count for your level and the leaderboard, not for the bot record
     $('overT').textContent = won ? 'You win!' : `${foe()} wins`;
-    $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; $('overBoard').textContent = '';
+    $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; sayBoard(won, null);
     if (won) { rec.online++; save(); } sayLevel(before); payOut(matchCoins(you, won, null, target));
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
@@ -1144,10 +1155,7 @@ function finish() {
   $('overT').textContent = won ? 'You win!' : 'Bot wins';
   $('final').textContent = `${you}\u2013${bot}`;
   $('overNote').textContent = `${LEVELS[level].name}, first to ${target}${best && b ? '. New best!' : ''}`;
-  const gain = won ? WIN_POINTS[level] : 0;
-  $('overBoard').textContent = !board.hosted || board.owner?.() ? '' : gain ? `+${gain} leaderboard ${gain === 1 ? 'point' : 'points'}` : 'Win to earn leaderboard points';
-  const line = $('overBoard').textContent;
-  board.add(won ? 'w' : 'l', level).then(ok => { if (!ok && gain && board.hosted && $('overBoard').textContent === line) $('overBoard').textContent = "This win couldn't be saved to the leaderboard"; });
+  sayBoard(won, level);
   $('call').classList.remove('on'); $('over').showModal();
 }
 const armA = tmp && new THREE.Vector3(), armB = tmp && new THREE.Vector3(), armC = tmp && new THREE.Vector3(), UP = tmp && new THREE.Vector3(0, 1, 0);
@@ -1275,7 +1283,7 @@ function start(fromClick) {
   playing = true; last = performance.now(); document.body.classList.add('playing');
   world.renderer.domElement.focus({ preventScroll: true });
   if (fromClick && !touch) lock();
-  hint(touch ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, mouse to look, E to interact, Esc to free the mouse', touch ? 2500 : 3500);
+  hint(touch ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, mouse to look, E to interact, Esc to free the mouse', touch ? 2500 : 3500); sayLost();
   requestAnimationFrame(frame);
 }
 $('play').addEventListener('click', () => { sound.wake(); start(true); });
@@ -1300,8 +1308,8 @@ $('match').addEventListener('click', () => {
   else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
-const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard
-const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.'];
+const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard, Extreme
+const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.', 'Almost impossible. Good luck!'];
 function pick(row, i) {
   choice[row] = i;
   [...$(row).children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
@@ -1343,14 +1351,14 @@ function showTab(name) {
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
 // The owner's name is fixed, so there is nothing to roll or type once it's on
-function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('myOg').hidden = !board.og(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
 $('hasCode').addEventListener('click', () => { $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
   $('codeSays').textContent = 'Checking...';
   if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); dress(); sayName(); } else $('codeSays').textContent = "That code didn't work";
 });
-const renamed = r => { $('codeSays').textContent = r.error || ''; if (r.error) return false; $('myTag').textContent = r.name; dress(); sayName(); return true; };
+const renamed = r => { $('codeSays').textContent = r.error || ''; if (r.error) return false; $('myTag').textContent = r.name; $('myOg').hidden = !board.og(); dress(); sayName(); return true; };
 $('reroll').addEventListener('click', () => renamed(board.rename()));
 $('fName').addEventListener('submit', e => { e.preventDefault(); if ($('newTag').value.trim() && renamed(board.rename($('newTag').value))) { $('newTag').value = ''; $('newTag').blur(); $('codeSays').textContent = 'Saved!'; } });
 $('dressed').addEventListener('click', () => $('dress').close());
@@ -1468,6 +1476,11 @@ $('mic').addEventListener('click', async () => {
 });
 $('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElement.focus({ preventScroll: true }); });
 
+// Someone else had this player's name first
+let lostName = '';
+const sayLost = () => { if (lostName && playing && !match) { hint(lostName, 5000); lostName = ''; } };
+board.onLost?.((old, now) => { lostName = `Someone already had the name ${old}. You're ${now} now`; showName(); dress(); sayName(); sayLost(); });
+board.onMe?.(() => { dress(); sayName(); });
 // Banned players get a sign instead of the game. Reloading ends whatever they were in the middle of: match, room and mic
 document.body.classList.toggle('banned', !!board.banned?.()); board.onBan?.(() => location.reload());
 board.connect();
@@ -1475,6 +1488,6 @@ board.connect();
 // Keep your spot when a new version of the page loads
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot } : null }));
-const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ([0, 1, 2].includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
+const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ((k === 'level' ? [0, 1, 2, 3] : [0, 1, 2]).includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }

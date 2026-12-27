@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261227-205924">
+<meta name="version" content="20261227-212225">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -101,6 +101,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #themeList i{display:block;height:32px;margin-bottom:7px;border-radius:11px}#themeList button[aria-pressed=true]{background:#ffd257;color:#35161a}
 @media (max-height:460px){#themes{padding:12px 16px}#themeList{gap:7px;margin-top:8px}#themeList button,#themeList button:hover,#themeList button:active{padding:5px 5px 7px;font-size:16px}#themeList i{height:23px;margin-bottom:5px}}
 #themed,#themed:hover,#themed:active,#shopped,#shopped:hover,#shopped:active,#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
+#level{grid-template-columns:repeat(4,1fr)}#level button{padding:0;font-size:clamp(13px,1.9vw,16px)}.og{display:inline-grid;place-items:center;flex:none;height:22px;padding:0 8px;border-radius:7px;background:#ffc93c;color:#4a2600;font:400 15px/1 'Lilita One','Arial Black',sans-serif;letter-spacing:.5px}.og[hidden]{display:none}
 #dress .seg{margin-top:12px}#tabs{grid-template-columns:repeat(6,1fr)}#dress .seg button{padding:0;font-size:clamp(13px,1.9vw,16px)}
 #dress [hidden]{display:none}
 #naming{margin-top:14px;text-align:center}#naming [hidden]{display:none}#codeSays{min-height:1.4em;margin:0 0 6px;color:#ffd257}#fName{margin-bottom:10px}#fName .ask input{height:46px}#fName .go,#fName .go:hover,#fName .go:active{min-height:46px}.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 2px}.tag svg{width:26px;height:26px}#myTag{font:400 30px/1.2 "Lilita One","Arial Black",sans-serif}
@@ -244,7 +245,7 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
     <section>
       <div class="row"><h3>Difficulty</h3></div>
       <div class="seg" id="level" role="group" aria-label="Difficulty">
-        <button type="button" aria-pressed="false">Easy</button><button type="button" aria-pressed="true">Normal</button><button type="button" aria-pressed="false">Hard</button>
+        <button type="button" aria-pressed="false">Easy</button><button type="button" aria-pressed="true">Normal</button><button type="button" aria-pressed="false">Hard</button><button type="button" aria-pressed="false">Extreme</button>
       </div>
       <p id="levelNote">An even match.</p>
     </section>
@@ -291,7 +292,7 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <div class="seg" id="tabs" role="group" aria-label="What to change"></div>
   <div class="seg" id="kinds" role="group" aria-label="Style"></div>
   <div id="dots" role="group" aria-label="Color"></div>
-  <div id="naming" hidden><p>Your name. Everyone can see it</p><div class="tag"><b id="myTag"></b><svg id="myTick" hidden viewBox="0 0 42 42" role="img" aria-label="Verified"><circle cx="21" cy="21" r="21" fill="#2f9bff"/><path d="M12 22l7 7 12-15" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="codeSays" role="status"></p>
+  <div id="naming" hidden><p>Your name. Everyone can see it</p><div class="tag"><b id="myTag"></b><span id="myOg" class="og" hidden>OG</span><svg id="myTick" hidden viewBox="0 0 42 42" role="img" aria-label="Verified"><circle cx="21" cy="21" r="21" fill="#2f9bff"/><path d="M12 22l7 7 12-15" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="codeSays" role="status"></p>
     <form id="fName"><div class="ask"><input id="newTag" type="text" aria-label="Your new name" placeholder="Type a name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="go" type="submit">Save</button></div></form>
     <button id="reroll" type="button">Random name</button> <button id="hasCode" type="button">I have a code</button>
     <form id="fCode" hidden><div class="ask"><input id="code" type="text" aria-label="Name code" placeholder="Code" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">OK</button></div></form></div>
@@ -319,15 +320,15 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261227-205924"></script>
-<script src="names.js?v=20261227-205924"></script>
-<script src="board.js?v=20261227-205924"></script>
-<script src="sound.js?v=20261227-205924"></script>
-<script src="themes.js?v=20261227-205924"></script>
-<script src="paddles.js?v=20261227-205924"></script>
-<script src="online.js?v=20261227-205924"></script>
-<script src="voice.js?v=20261227-205924"></script>
-<script src="game.js?v=20261227-205924"></script>
-<script src="update.js?v=20261227-205924"></script>
+<script src="match.js?v=20261227-212225"></script>
+<script src="names.js?v=20261227-212225"></script>
+<script src="board.js?v=20261227-212225"></script>
+<script src="sound.js?v=20261227-212225"></script>
+<script src="themes.js?v=20261227-212225"></script>
+<script src="paddles.js?v=20261227-212225"></script>
+<script src="online.js?v=20261227-212225"></script>
+<script src="voice.js?v=20261227-212225"></script>
+<script src="game.js?v=20261227-212225"></script>
+<script src="update.js?v=20261227-212225"></script>
 </body>
 </html>

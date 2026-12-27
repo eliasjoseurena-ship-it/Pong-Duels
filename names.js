@@ -31,5 +31,7 @@ const names = (() => {
     if (alike(name).includes(alike(OWNER.name))) return { error: 'That name is taken' };
     return rude(name) ? { error: "You can't use that name. Try another one" } : { name };
   }
-  return { check };
+  // Two names with the same key count as the same name: Dark prince, dark_prince and Dark pr1nce
+  const key = s => plain(s).replace(/([a-z])([01345])(?=[a-z])/g, (_, a, d) => a + (LEET[d] || 'i')).replace(/l/g, 'i').replace(/[^a-z0-9\u00df-\u00ff]/g, '');
+  return { check, key };
 })();
