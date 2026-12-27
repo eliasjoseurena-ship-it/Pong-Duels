@@ -13,7 +13,7 @@ const LEVELS = [
   { name: 'Easy',   speed: .75, react: .36, noise: .08, err: .14, t: .88, wide: .34, reach: .22 },
   { name: 'Normal', speed: 1.25, react: .27, noise: .05, err: .10, t: .68, wide: .56, reach: .18 },
   { name: 'Hard',   speed: 1.9, react: .19, noise: .03, err: .06, t: .53, wide: .68, reach: .16 },
-  { name: 'Extreme', speed: 2.4, react: .15, noise: .03, err: .05, t: .47, wide: .72, reach: .155 }
+  { name: 'Extreme', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .44, wide: .72, reach: .155 }
 ];
 // How often a special shot tricks the bot: Easy, Normal, Hard, Extreme
 const FOOLED = [.75, .6, .45, .3], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet'];
@@ -60,6 +60,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   const xAt = z => ball.x + ball.vx / ball.vz * (z - ball.z);
 
   function botReads() {
+    if (L.perfect) { react = L.react; return; }      // follows the ball itself, see tick
     const trick = m.shot && m.shot !== 'giant' && m.shot !== 'magnet' && rng() < FOOLED[level];
     react = L.react * (trick ? level >= 2 || m.shot === 'skid' ? 3 : 1.6 : 1); plan = lim((trick ? m.shot === 'ghost' ? xAt(BZ) + (rng() < .5 ? -.35 : .35) : xAt(BZ) : lands(BZ)) + (rng() - .5) * 2 * L.noise, T.x - 1.15, T.x + 1.15);
   }
@@ -173,7 +174,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     if (rally && m.phase === 'rally') {
       if (last === 'bot' && bounces === 1 && ball.vz > 0 && oz < PZ && ball.z >= PZ && Math.abs(ball.x - m.px) < reach()) return youHit();
       if (remote && last === 'bot' && ball.vz > 0 && oz < PZ && ball.z >= PZ) send('miss');
-      if (!remote && last === 'you' && bounces === 1 && ball.vz < 0 && oz > BZ && ball.z <= BZ && Math.abs(ball.x - m.bx) < BOT_REACH) return botHit();
+      if (!remote && last === 'you' && bounces === 1 && ball.vz < 0 && oz > BZ && ball.z <= BZ && (L.perfect || Math.abs(ball.x - m.bx) < BOT_REACH)) return botHit();      // perfect: never misses
       if (judge() && (ball.y < T.h - .12 || ball.z > PZ + .45 || ball.z < BZ - .45))
         bounces ? point(last, 'win') : point(last === 'you' ? 'bot' : 'you', 'out');
     }
@@ -199,7 +200,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     if (remote) {
       m.quiet += dt; m.bx += (goal - m.bx) * (1 - Math.exp(-18 * dt));
       if ((beat -= dt) <= 0) { beat = 1; send('q', { s: clock }); }
-    } else if (m.phase === 'rally' && last === 'you' && !tossed) { if ((react -= dt) <= 0) goal = plan; }
+    } else if (m.phase === 'rally' && last === 'you' && !tossed) { if ((react -= dt) <= 0) goal = L.perfect ? lim(bounces ? xAt(BZ) : lands(BZ), T.x - 1.6, T.x + 1.6) : plan; }
     else if (m.phase === 'rally' && last === 'bot') goal = T.x + (m.bx - T.x) * .3;
     if (!remote) m.bx += lim(goal - m.bx, -L.speed * dt, L.speed * dt);
     const theirs = m.phase === 'rally' && last === 'you' && bounces === 1;
