@@ -26,7 +26,7 @@ const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
 const solids = [];
-const SHOP_Z = -2.75, SHOP_Y = 1.32;        // the paddle board, on the left wall between the leaderboard and the corner
+const BOARD_Z = -2.75;                      // the leaderboard, on the left wall near the corner
 const RACK_Z = -2.85;                       // the clothes rack on the right wall
 const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
 const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
@@ -237,7 +237,7 @@ function build() {
   }
 
   /* ----- live leaderboard on the left wall ----- */
-  const BW = 2.3, BH = 1.35, bz = .1, by = 1.3;
+  const BW = 2.3, BH = 1.35, bz = BOARD_Z, by = 1.3;
   box(.05, BH + .08, BW + .08, black, -W / 2 + .025, by, bz);
   const boardTex = tex(1150, 675, () => {});
   const panel = add(new THREE.PlaneGeometry(BW, BH), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false }), -W / 2 + .052, by, bz, false);
@@ -329,40 +329,6 @@ function build() {
     solids.push([W / 2 - .34, W / 2, rz - .78, rz + .78]);
   }
 
-  /* ----- the board of paddles next to the rack ----- */
-  const shopTex = tex(1024, 800, () => {}); shopTex.wrapS = shopTex.wrapT = THREE.ClampToEdgeWrapping;
-  const SPOT = i => [SHOP_Z - (i % 3 - 1) * .48, SHOP_Y + .275 - (i / 3 | 0) * .552];
-  const drawShelf = () => {
-    const x = shopTex.image.getContext('2d'); x.fillStyle = '#35161a'; x.fillRect(0, 0, 1024, 800); x.textAlign = 'center';
-    PADDLES.forEach((p, i) => {
-      const cx = 512 + (i % 3 - 1) * 328, cy = (i / 3 | 0) * 382, own = wallet.owns(i), on = style.paddle === i;
-      x.fillStyle = on ? '#ffd257' : '#200b0e'; x.beginPath(); x.roundRect(cx - 154, cy + 18, 308, 366, 34); x.fill();
-      x.font = '46px "Lilita One", "Arial Black", sans-serif'; x.fillStyle = on ? '#35161a' : '#fff'; x.fillText(p.name, cx, cy + 322);
-      x.font = '36px "Lilita One", "Arial Black", sans-serif'; x.fillStyle = on ? '#6b3d00' : own ? '#8fe3a8' : '#ffd257';
-      x.fillText(on ? 'Using' : own ? 'Yours' : p.price, cx + (own ? 0 : 18), cy + 364);
-      if (!own) { const w = x.measureText(p.price).width; x.beginPath(); x.arc(cx - w / 2 - 6, cy + 352, 16, 0, 7); x.fill(); x.fillStyle = '#b97a10'; x.beginPath(); x.arc(cx - w / 2 - 6, cy + 352, 8, 0, 7); x.fill(); }
-    });
-    shopTex.needsUpdate = true;
-  };
-  drawShelf(); document.fonts?.load('46px "Lilita One"').then(drawShelf, () => {});
-  box(.04, 1.24, 1.56, wood, -W / 2 + .02, SHOP_Y, SHOP_Z);
-  add(new THREE.PlaneGeometry(1.48, 1.156), new THREE.MeshBasicMaterial({ map: shopTex, color: '#e6dccb', toneMapped: false }), -W / 2 + .042, SHOP_Y, SHOP_Z, false).rotation.y = Math.PI / 2;
-  // On the wall they're one still piece, so they take a few draws. In the shop each one is its own, so it can move
-  const shelf = PADDLES.map((p, i) => {
-    const g = makePaddle(false), [z, y] = SPOT(i); g.userData.paint(i);
-    g.position.set(-W / 2 + .06, y, z); g.rotation.y = Math.PI / 2; g.scale.setScalar(1.28); g.updateMatrix(); g.userData.home = g.position.clone(); g.visible = false; scene.add(g); return g;
-  });
-  const still = new THREE.Group(), flat = shelf[0].children.map(m => { const { map, color, side } = m.material; return new THREE.MeshLambertMaterial({ map, color, side }); });
-  shelf.forEach((g, i) => {
-    const [front, rear] = g.userData.rubber;
-    g.children.forEach((m, k) => {
-      if (m.material === rear) return;                        // that side faces the wall
-      m.updateMatrix(); const geo = m.geometry.clone().applyMatrix4(m.matrix).applyMatrix4(g.matrix);
-      still.add(new THREE.Mesh(geo, m.material === front ? new THREE.MeshLambertMaterial({ map: front.map, color: front.color, emissiveMap: front.map, emissive: front.emissive, emissiveIntensity: .2 }) : flat[k]));
-    });
-    fuse(g);
-  });
-  fuse(still); scene.add(still);
 
   /* ----- rug, couch, lamp ----- */
   const rug = add(new THREE.PlaneGeometry(3.1, 2.3), std({
@@ -439,7 +405,6 @@ function build() {
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
   tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
-  tables.push({ name: 'Paddles', area: [-W / 2, -W / 2 + .8, SHOP_Z - .75, SHOP_Z + .75] });
   tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] });        // the TV, reachable from the rug
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
@@ -456,8 +421,8 @@ function build() {
     const m = add(new THREE.PlaneGeometry(.96, .36), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false }), x0, 1.86, z0, false);
     m.receiveShadow = false; m.renderOrder = 2; m.userData.write = w => { word = w; letter(); }; return m;
   };
-  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215), makeSign('Paddles', -W / 2 + .3, SHOP_Z, 215)];
-  signs[3].userData.y = 2.2; signs[4].userData.y = 2.03;
+  const signs = [makeSign('Bot', TABLE.x), makeSign('Online', ONLINE_X), makeSign('Customize', W / 2 - .5, RACK_Z, 215), makeSign('Themes', tvX, back + .3, 215)];
+  signs[3].userData.y = 2.2;
 
   /* ----- match things, hidden until a match starts ----- */
   const ball = add(new THREE.SphereGeometry(.026, 20, 16), new THREE.MeshBasicMaterial({ color: '#fff6e2', toneMapped: false, transparent: true }), 0, 1, 0, false);
@@ -469,7 +434,9 @@ function build() {
 
   /* ----- your paddle: drawn last, on its own layer, so it never pokes into walls ----- */
   const paddle = makePaddle(); camera.add(paddle); scene.add(camera);
-  paddle.traverse(o => o.layers.set(1));
+  // The paddle you're looking at in the shop, held up in front of you
+  const sample = makePaddle(); sample.scale.setScalar(1.55); sample.visible = false; camera.add(sample);
+  for (const g of [paddle, sample]) g.traverse(o => o.layers.set(1));
   scene.traverse(o => { if (o.isLight) o.layers.enable(1); });
   renderer.autoClear = false;
 
@@ -494,7 +461,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, shelf, still, drawShelf, setTheme, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, sample, setTheme, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -505,7 +472,7 @@ function artOf(i) {
   return paddleArt[i];
 }
 let grainTex = null, gripTex = null;
-function makePaddle(fine = true) {           // fine: smooth enough to hold right in front of you
+function makePaddle() {
   const g = new THREE.Group(), M = o => new THREE.MeshStandardMaterial({ roughness: .5, ...o });
   const put = (geo, mat, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; g.add(m); };
   const grain = grainTex ||= tex(512, 512, (x, w, h) => {
@@ -517,14 +484,14 @@ function makePaddle(fine = true) {           // fine: smooth enough to hold righ
     }
   }, 5, 5);
   // Blade outline in metres; the origin is where the hand holds it
-  const CY = .118, A = .0755, B = .08, CUT = .058, out = [], RIM = fine ? 160 : 44;
+  const CY = .118, A = .0755, B = .08, CUT = .058, out = [], RIM = 160;
   for (let i = 0; i <= RIM; i++) {
     const t = -Math.PI / 2 + i / RIM * 2 * Math.PI, S = Math.sin(t), C = Math.cos(t);
     out.push([A * Math.sign(C) * Math.abs(C) ** .93, CY + B * Math.sign(S) * Math.abs(S) ** .93]);
   }
   const plate = (pts, z, th, bev, mat) => {
     const s = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
-    put(new THREE.ExtrudeGeometry(s, { depth: th - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: fine ? 3 : 1 }), mat, z + bev);
+    put(new THREE.ExtrudeGeometry(s, { depth: th - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 3 }), mat, z + bev);
   };
   plate(out.slice(0, -1), -.0033, .0066, .0006, M({ map: grain }));
   const arc = out.filter(p => p[1] > CUT), rub = arc.map(([x, y]) => [x * .985, CY + (y - CY) * .985]);
@@ -541,7 +508,7 @@ function makePaddle(fine = true) {           // fine: smooth enough to hold righ
   const tape = new THREE.BufferGeometry(); tape.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tape.setIndex(I); tape.computeVertexNormals();
   put(tape, M({ color: '#17191f', side: THREE.DoubleSide }));
   // Flared handle with the red stripe
-  const V = [], U = [], F = [], N = fine ? 40 : 10, K = fine ? 64 : 16, y0 = -.066, y1 = .046;
+  const V = [], U = [], F = [], N = 40, K = 64, y0 = -.066, y1 = .046;
   for (let i = 0; i <= N; i++) {
     const v = i / N, fl = Math.max(0, 1 - v / .45) ** 2, w = .0155 + .0035 * fl, d = (.0115 + .002 * fl) * (v > .8 ? 1 - (v - .8) * 2.2 : 1);
     for (let k = 0; k <= K; k++) {
@@ -555,7 +522,6 @@ function makePaddle(fine = true) {           // fine: smooth enough to hold righ
     x.drawImage(grain.image, 0, 0, w, h); x.fillStyle = '#2c1a10'; x.fillRect(96, 0, 64, h); x.fillStyle = '#7d1f17'; x.fillRect(102, 0, 52, h);
   }) }));
   // Which paddle from the shop it looks like
-  g.userData.rubber = rubber;
   g.userData.paint = i => {
     if (g.userData.look === i) return; g.userData.look = i;
     const p = PADDLES[i], art = artOf(i), [f, b] = rubber;
@@ -924,11 +890,12 @@ function draw() {
     camera.layers.enable(2); world.signs[2].visible = false; renderer.clear(); renderer.render(scene, camera); world.signs[2].visible = true;
     return;
   }
-  if ($('shop').open && !match) {               // the paddle shop: the board up close, with the one you tapped held out to you
-    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, t = performance.now(), sign = world.signs[4];
-    world.still.visible = false; world.shelf.forEach((g, i) => { g.visible = true; const on = i === shown, k = on ? 1 : 0; g.position.copy(g.userData.home); g.position.x += k * .32; g.position.y += k * ((SHOP_Y - .06 - g.position.y) * .4); g.position.z += k * (SHOP_Z - g.position.z) * .4; g.rotation.y = Math.PI / 2 + (on && !calm ? Math.sin(t / 700) * .55 : 0); g.scale.setScalar(on ? 1.75 : 1.28); });
-    camera.position.set(-W / 2 + 1.62, SHOP_Y, SHOP_Z); camera.rotation.set(0, Math.PI / 2, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
-    sign.visible = false; renderer.clear(); renderer.render(scene, camera); sign.visible = true; return;
+  if ($('shop').open && !match) {               // the paddle shop: the one you tapped turns in front of you, right of the panel
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, g = world.sample, t = performance.now();
+    if (g.userData.is !== shown) { g.userData.is = shown; g.userData.paint(shown); }
+    g.position.set(0, -.1, -.62); g.rotation.set(0, calm ? 0 : Math.sin(t / 800) * .7, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
+    renderer.clear(); renderer.render(scene, camera); renderer.clearDepth();
+    g.visible = true; world.paddle.visible = false; camera.layers.set(1); renderer.render(scene, camera); g.visible = false; world.paddle.visible = true; return;
   }
   if (world.friend.root.visible) world.friend.tag.size(camera.position.distanceTo(world.friend.root.position));
   if ($('themes').open && !match) {             // picking a theme: look across the whole room, right of the panel
@@ -984,6 +951,7 @@ function dress() {
   const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
   world.friend.wear(pal.style, guest ? RED : BLUE); world.paddle.userData.paint(style.paddle);
+  $('bats').style.setProperty('--c', PADDLES[style.paddle].front);
   if (match?.remote) $('foe').textContent = foe();
   nameTags();
 }
@@ -1090,7 +1058,7 @@ function frame(now) {
   if (gap < 1 && mb.textContent !== name) mb.textContent = name;
   mb.classList.toggle('near', !match && gap < 1);
   // The signs turn to face you and drift gently up and down
-  const eye = world.camera.position; world.signs[4].visible = !match && eye.distanceTo(world.signs[4].position) < 3.4;      // from further off it would crowd the other signs
+  const eye = world.camera.position;
   for (const sg of world.signs) {
     sg.rotation.y = Math.atan2(eye.x - sg.position.x, eye.z - sg.position.z);
     sg.position.y = sg.userData.y || 1.86; if (!calm) sg.position.y += Math.sin(now / 900 + sg.position.x) * .025;
@@ -1276,6 +1244,8 @@ function controls(cv) {
     if (e.code !== 'KeyE' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || match || document.querySelector('dialog[open]') || !$('match').classList.contains('near')) return;
     e.preventDefault(); $('match').click();
   });
+  // P: the paddle shop
+  addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && playing && !match && !document.querySelector('dialog[open]')) $('bats').click(); });
   // M: your mic. N: mute your friend
   addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || !canTalk || document.querySelector('dialog[open]')) return;
@@ -1316,13 +1286,16 @@ $('back').addEventListener('click', () => {
 
 // Match options: opens over the game and holds you still. Start match begins the duel.
 const opts = $('options');
-$('match').addEventListener('click', () => {
+function holdStill() {
   keys.clear(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
   document.exitPointerLock?.(); $('tip').classList.add('off');
+}
+$('bats').addEventListener('click', () => { if (!world || match) return; holdStill(); shown = style.paddle; showShop(); document.body.classList.add('dressing'); $('shop').showModal(); });
+$('match').addEventListener('click', () => {
+  holdStill();
   if ($('match').textContent === 'Play') { sound.wake(); startDuo(true); }
   else if ($('match').textContent === 'Online') openOnline();
   else if ($('match').textContent === 'Themes') { showTheme(); document.body.classList.add('dressing'); $('themes').showModal(); }
-  else if ($('match').textContent === 'Paddles') { shown = style.paddle; showShop(); document.body.classList.add('dressing'); $('shop').showModal(); }
   else if ($('match').textContent === 'Customize') { showTab(tab); document.body.classList.add('dressing'); $('dress').showModal(); }
   else opts.showModal();
 });
@@ -1411,15 +1384,15 @@ function showShop(note = '') {
   $('padSays').textContent = note || (own ? 'Win matches to earn coins' : 'Unlock the paddle first, then its abilities');
 }
 const short = price => showShop(`You need ${price - wallet.coins()} more ${price - wallet.coins() === 1 ? 'coin' : 'coins'}. Play matches to earn them!`);
-function bought(note) { sound.play('hit'); world.drawShelf(); showShop(note); }
-function hold(i) { style.paddle = i; saveStyle(); dress(); online.send({ t: 'style', style }); world.drawShelf(); }
+function bought(note) { sound.play('hit'); showShop(note); }
+function hold(i) { style.paddle = i; saveStyle(); dress(); online.send({ t: 'style', style }); }
 $('padGet').addEventListener('click', () => {
   if (wallet.owns(shown)) { hold(shown); showShop(); }
   else if (wallet.buy(shown)) { hold(shown); bought(`${PADDLES[shown].name} unlocked!`); }
   else short(PADDLES[shown].price);
 });
 $('shopped').addEventListener('click', () => $('shop').close());
-$('shop').addEventListener('close', () => { document.body.classList.remove('dressing'); if (world) { world.still.visible = true; for (const g of world.shelf) g.visible = false; } });
+$('shop').addEventListener('close', () => { document.body.classList.remove('dressing'); });
 // The first time, wins from before there were coins are paid too
 if (wallet.isNew()) wallet.add(10 * (rec.w + rec.online));
 showCoins();
