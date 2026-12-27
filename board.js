@@ -7,7 +7,7 @@ const WIN_POINTS = [1, 2, 3];              // Easy, Normal, Hard
 // - phones remember the top rows and put them back if a server forgets or someone wipes them
 // - points must fit the wins, and the matches must fit in the time since that player started
 // A made-up score that passes those checks is still possible. Put its id in BANNED to take it off the wall.
-const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v1/', BAN_TOPIC = 'pong-duels-bans/v2/';
+const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v1/', BAN_TOPIC = 'pong-duels-bans/v2/', HERE_TOPIC = 'pong-duels-here/v1/';
 const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
 // Players banned from the whole game. A name here counts only for players who started before BAN_BEFORE, so someone new can use it.
 // (lower case). The owner's phone turns it into a signed ban on that player's id, which stays when they change their name.
@@ -135,7 +135,7 @@ const board = window.claude?.use ? (() => {
     const all = sorted().filter(r => !r.own && !banned(r)), at = all.findIndex(r => r.id === me.id);
     return { state: state === 'live' ? (links.size ? 'live' : all.length ? 'saved' : 'slow') : all.length ? 'saved' : state, top: all.slice(0, 5).map((r, i) => ({ ...r, rank: i + 1, me: i === at, name: nameOf(r) })), mine: at < 0 ? null : { ...all[at], rank: at + 1 } };
   };
-  const show = () => { clearTimeout(late); late = setTimeout(() => { put(SEEN, sorted().slice(0, KEEP).map(r => [r.id, r.text])); draw(view()); }, 250); };
+  const show = () => { clearTimeout(late); late = setTimeout(() => { put(SEEN, sorted().slice(0, KEEP).map(r => [r.id, r.text])); draw(view()); active.tell(); }, 250); };
   async function take(id, text) {
     const old = rows.get(id); if (old?.text === text) return;
     const r = await check(text, id).catch(() => null), cur = rows.get(id);
@@ -146,7 +146,7 @@ const board = window.claude?.use ? (() => {
   /* ----- just enough MQTT 3.1.1 to listen and publish ----- */
   const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
   const packet = (type, body) => { const len = []; let n = body.length; do { len.push((n & 127) | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return new Uint8Array([type, ...len, ...body]); };
-  const publish = (ws, id, text, to = ROOM_TOPIC) => { if (ws.readyState === 1) ws.send(packet(0x31, [...str(to + id), ...enc.encode(text)])); };   // 0x31: the server keeps the last one
+  const publish = (ws, id, text, to = ROOM_TOPIC, type = 0x31) => { if (ws.readyState === 1) ws.send(packet(type, [...str(to + id), ...enc.encode(text)])); };   // 0x31: the server keeps the last one
   function link(url, wait = 3000) {
     let ws, buf = new Uint8Array(0), ping, got = new Map(), count = 0, beats = 0, since = 0;
     const again = () => { clearInterval(ping); if (links.get(url) === ws) { links.delete(url); show(); rooms.linked(); } setTimeout(() => { const go = () => link(url, Math.min(wait * 2, 60000)); if (document.visibilityState === 'visible') go(); else document.addEventListener('visibilitychange', go, { once: true }); }, wait); };
@@ -164,9 +164,9 @@ const board = window.claude?.use ? (() => {
         const type = buf[0], body = buf.subarray(i, i + len); buf = buf.slice(i + len);
         if (type === 0x20) {
           if (body[1]) { ws.close(); return; }
-          ws.send(packet(0x82, [0, 1, ...str(ROOM_TOPIC + '+'), 0, ...str(LIST_TOPIC + '+'), 0, ...str(BAN_TOPIC + '+'), 0])); ping = setInterval(() => ws.readyState === 1 && ws.send(packet(0xC0, [])), 45000);
+          ws.send(packet(0x82, [0, 1, ...str(ROOM_TOPIC + '+'), 0, ...str(LIST_TOPIC + '+'), 0, ...str(BAN_TOPIC + '+'), 0, ...str(HERE_TOPIC + '+'), 0])); ping = setInterval(() => ws.readyState === 1 && ws.send(packet(0xC0, [])), 45000);
         } else if (type === 0x90) {
-          wait = 3000; links.set(url, ws); state = 'live'; show(); rooms.linked(ws);
+          wait = 3000; links.set(url, ws); state = 'live'; show(); rooms.linked(ws); active.linked(ws);
           // Give the server a moment to send what it has, then put back anything it's missing. Random waits, so phones don't all do it at once
           setTimeout(() => {
             if (me.row && got.get(me.id) !== me.row) publish(ws, me.id, me.row);
@@ -178,6 +178,8 @@ const board = window.claude?.use ? (() => {
           if (topic.startsWith(LIST_TOPIC)) {
             if (Date.now() - since > 60000) { since = Date.now(); beats = 0; }
             if (beats++ < 1500) rooms.take(topic.slice(LIST_TOPIC.length), text, type & 1, ws);
+          } else if (topic.startsWith(HERE_TOPIC)) {
+            active.take(topic.slice(HERE_TOPIC.length), text);
           } else if (topic.startsWith(BAN_TOPIC)) {
             const who = topic.slice(BAN_TOPIC.length); if (count++ < 3000 && /^[0-9a-f]{24}$/.test(who)) { got.set(BAN_TOPIC + who, text); if (text) takeBan(who, text); }
           } else if (count++ < 3000 && topic.startsWith(ROOM_TOPIC) && /^[0-9a-f]{24}$/.test(id)) { got.set(id, text); if (text) take(id, text); }
@@ -288,6 +290,39 @@ const board = window.claude?.use ? (() => {
       live: () => links.size > 0, waiting: () => state === 'wait', onChange(f) { changed = f; }
     };
   })();
+  /* ----- how many people have the game open right now -----
+     Each phone picks a random number once, so reopening the game doesn't count twice, and says it's here every 20 seconds: '1' just arrived, '2' still here,
+     '0' leaving. No name or player id goes with it, and the servers don't keep it. Not heard for 50 seconds: gone. */
+  const active = (() => {
+    const LIFE = 50000, KNOWN = 1500, seen = new Map(), MARK = 'pong-duels-here', kept = get(MARK);
+    const self = /^[0-9a-f]{24}$/.test(kept) ? kept : [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); put(MARK, self);
+    let first = 0, beat, soon, last = '', heard = 0, since = 0, changed = () => {};
+    const visible = () => document.visibilityState === 'visible' && !was;
+    const say = (what, to = links.values()) => { for (const ws of to) publish(ws, self, what, HERE_TOPIC, 0x30); };
+    const now = () => {
+      for (const [id, at] of seen) if (Date.now() - at > LIFE) seen.delete(id);
+      if (!links.size) return { state: state === 'wait' ? 'wait' : 'slow', n: 0 };
+      return Date.now() - first < 3000 ? { state: 'wait', n: 0 } : { state: 'live', n: 1 + seen.size };      // the others need a moment to answer
+    };
+    const tell = () => { const v = now(), key = v.state + v.n; if (key !== last) { last = key; changed(v); } };
+    const go = () => { clearInterval(beat); if (visible()) { say('1'); beat = setInterval(() => say('2'), 20000); } };
+    setInterval(tell, 1000);
+    document.addEventListener('visibilitychange', () => { if (visible()) go(); else { clearInterval(beat); say('0'); } });
+    addEventListener('pagehide', () => say('0'));
+    return {
+      tell, onChange(f) { changed = f; f(now()); },
+      linked(ws) { first ||= Date.now(); if (visible()) { say('1', [ws]); if (!beat) go(); } },
+      take(id, text) {
+        if (id === self || !/^[0-9a-f]{24}$/.test(id) || !/^[012]$/.test(text)) return;
+        if (Date.now() - since > 60000) { since = Date.now(); heard = 0; }
+        if (heard++ > 6000) return;
+        if (text === '0') seen.delete(id); else if (seen.has(id) || seen.size < KNOWN) seen.set(id, Date.now());
+        // Someone arrived: let them know we're here, at a random moment so not everyone answers at once
+        if (text === '1' && !soon && visible()) soon = setTimeout(() => { soon = 0; if (visible()) say('2'); }, 200 + pick(1800));
+        tell();
+      }
+    };
+  })();
   function connect() {
     if (started) return; started = true;
     for (const [id, text] of get(BANS) || []) takeBan(id, text);
@@ -297,5 +332,5 @@ const board = window.claude?.use ? (() => {
     for (const url of SERVERS) link(url);
   }
   was = out();
-  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, connect, add, rooms, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

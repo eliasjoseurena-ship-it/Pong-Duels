@@ -26,7 +26,7 @@ const me = { ...SPAWN };
 let world = null, playing = false;
 // Solid furniture as floor rectangles: [minX, maxX, minZ, maxZ]
 const solids = [];
-const SHOP_Z = -2.75, SHOP_Y = 1.32;        // the paddle board, on the left wall between the leaderboard and the portrait
+const SHOP_Z = -2.75, SHOP_Y = 1.32;        // the paddle board, on the left wall between the leaderboard and the corner
 const RACK_Z = -2.85;                       // the clothes rack on the right wall
 const COLORS = [['#d2232c', 'Red'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green'], ['#f2b705', 'Yellow'], ['#f0701a', 'Orange'], ['#7b3fc4', 'Purple'], ['#ec5fa0', 'Pink'], ['#17a9ad', 'Teal'], ['#22252d', 'Black'], ['#f4efe6', 'White']];
 const HAIRS = [['#231815', 'Black'], ['#4a2a17', 'Dark brown'], ['#8a5a2b', 'Brown'], ['#d9a441', 'Blond'], ['#b5432a', 'Ginger'], ['#8d8d92', 'Grey'], ['#f4efe6', 'White'], ['#ec5fa0', 'Pink'], ['#2067c9', 'Blue'], ['#1f9d55', 'Green']];
@@ -35,7 +35,6 @@ const CUTS = ['Short', 'Long', 'Curly', 'Bald', 'Coily'], WEARS = ['Headband', '
 // Each pick is a position in the lists above. null: not picked yet
 const STYLE = { shirt: null, shorts: 8, shoes: null, hair: 0, cut: 0, hat: 9, wear: 0, skin: 2, paddle: 0 };
 const SIZES = { shirt: 10, shorts: 10, shoes: 10, hair: 10, cut: 5, hat: 10, wear: 3, skin: 6, paddle: PADDLES.length };
-const DEVELOPER = { shirt: 8, shorts: 8, shoes: 1, hair: 1, cut: 2, hat: 9, wear: 2, skin: 2 };     // the character in the portrait on the TV wall
 const tidyStyle = s => Object.fromEntries(Object.keys(STYLE).map(k => [k, Number.isInteger(s?.[k]) && s[k] >= 0 && s[k] < SIZES[k] ? s[k] : STYLE[k]]));
 const STYLE_KEY = 'pong-duels-style';
 let style = { ...STYLE }; try { style = tidyStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); } catch {}
@@ -275,21 +274,31 @@ function build() {
   scene.add(mirror.mesh);
   const player = makePlayer(2); scene.add(player.root);
 
-  /* ----- life-size portrait of the developer, to the left of the TV ----- */
+  /* ----- how many people have the game open, to the left of the TV ----- */
   {
-    const x = -1.95, w = 1, h = 1.92, y = .11 + h / 2;
+    const x = -1.95, w = 1, h = 1.92, y = .11 + h / 2, pic = tex(600, 1152, () => {}), title = '"Lilita One", "Arial Black", sans-serif', text = 'Nunito, system-ui, sans-serif';
     box(w + .1, h + .1, .04, wood, x, y, back + .02);
-    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: takePortrait(renderer, w, h), color: '#e6dccb', toneMapped: false }), x, y, back + .045, false);
-    // Name plate
-    const plate = tex(768, 160, () => {}), write = () => {
-      const c = plate.image.getContext('2d'); c.fillStyle = '#d2232c'; c.fillRect(0, 0, 768, 160);
-      c.font = '112px "Lilita One", "Arial Black", Impact, sans-serif'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
-      const t = c.measureText(OWNER.name).width, left = 384 - (t + 124) / 2; c.fillText(OWNER.name, left, 86);
-      c.save(); c.translate(left + t + 76, 80); c.scale(2.2, 2.2); tick(c, 0, 0); c.restore(); plate.needsUpdate = true;
+    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: pic, color: '#e6dccb', toneMapped: false }), x, y, back + .045, false);
+    let now = { state: 'off' };
+    const paint = v => {
+      now = v; const c = pic.image.getContext('2d'), live = v.state === 'live', put = (t, py, font, col) => { c.font = font; c.fillStyle = col; c.fillText(t, 300, py); };
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#2a0f13'; c.fillRect(0, 0, 600, 1152); c.fillStyle = '#d9161f'; c.fillRect(0, 0, 600, 170);
+      put('Active now', 90, '100px ' + title, '#fff');
+      if (live) {
+        put(v.n, 430, `${v.n < 100 ? 380 : v.n < 1000 ? 290 : 220}px ${title}`, '#ffd257');
+        put(v.n === 1 ? 'player' : 'players', 680, '92px ' + title, '#fff');
+        // A little person for everyone, up to ten
+        const n = Math.min(10, v.n);
+        for (let i = 0; i < n; i++) {
+          const row = i / 5 | 0, inRow = Math.min(5, n - row * 5), px = 300 + (i % 5 - (inRow - 1) / 2) * 104, py = 830 + row * 150;
+          c.fillStyle = '#4fdc7c'; c.beginPath(); c.arc(px, py, 27, 0, 7); c.fill(); c.beginPath(); c.roundRect(px - 38, py + 34, 76, 62, [38, 38, 12, 12]); c.fill();
+        }
+        if (v.n > 10) put(`+${v.n - 10} more`, 1108, `800 48px ${text}`, '#f3dcd9');
+      } else ({ wait: ['Counting\u2026'], slow: ["Can't reach", 'the counter yet'] }[v.state] || ['Counts on the', 'web link only']).forEach((t, i) => put(t, 590 + i * 74, `800 58px ${text}`, '#f3dcd9'));
+      pic.needsUpdate = true;
     };
-    write(); document.fonts?.load('112px "Lilita One"').then(write, () => {});
-    box(.8, .175, .03, wood, x, 2.2, back + .015);
-    add(new THREE.PlaneGeometry(.768, .16), new THREE.MeshBasicMaterial({ map: plate, color: '#e6dccb', toneMapped: false }), x, 2.2, back + .035, false);
+    paint(now); board.active?.onChange(paint);
+    Promise.all(['100px "Lilita One"', '800 58px Nunito'].map(f => document.fonts?.load(f))).then(() => paint(now), () => {});
   }
   // Your own arm in a match: reaches in from the lower right and follows the paddle
   const own = new THREE.Group(), ownBone = (color, w1, w2) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(w1, w2, 1, 20), new THREE.MeshLambertMaterial({ color })); own.add(m); return m; };
@@ -590,22 +599,6 @@ function makeTag() {
     flip(on) { map.repeat.x = on ? -1 : 1; map.offset.x = on ? 1 : 0; }      // the mirror swaps left and right, so this keeps names readable in it
   };
   tag.size(0); tags.push(tag); return tag;
-}
-
-/* ---------- portrait ---------- */
-// Photographs a player once, w by h metres, and hands back the picture. Used while the room is being built
-function takePortrait(renderer, w, h) {
-  const set = new THREE.Scene(), who = makePlayer(0), cam = new THREE.OrthographicCamera(-w / 2, w / 2, h - .05, -.05, .1, 6);
-  const wall = document.createElement('canvas'); wall.width = 8; wall.height = 256;
-  const c = wall.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#f0555c'); g.addColorStop(1, '#8c0910'); c.fillStyle = g; c.fillRect(0, 0, 8, 256);
-  set.background = new THREE.CanvasTexture(wall); set.background.colorSpace = THREE.SRGBColorSpace;
-  who.wear(DEVELOPER, RED); who.pose(0, 0, Math.PI, 0); set.add(who.root); cam.position.z = 3;
-  const sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.set(-1.5, 2.5, 3); set.add(sun, new THREE.HemisphereLight('#ffffff', '#c98d63', 1.9));
-  const pic = document.createElement('canvas'); pic.width = 640; pic.height = Math.round(640 * h / w);
-  renderer.setSize(pic.width, pic.height, false); renderer.clear(); renderer.render(set, cam);
-  pic.getContext('2d').drawImage(renderer.domElement, 0, 0, pic.width, pic.height);      // straight away, before the browser clears it
-  set.background.dispose(); who.root.traverse(o => o.geometry?.dispose());
-  const t = new THREE.CanvasTexture(pic); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 /* ---------- mirror ---------- */
