@@ -429,6 +429,7 @@ function build() {
   const dotTex = tex(64, 64, x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(8,10,20,.85)'); g.addColorStop(.45, 'rgba(8,10,20,.6)'); g.addColorStop(1, 'rgba(8,10,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   const dot = add(new THREE.PlaneGeometry(.1, .1), new THREE.MeshBasicMaterial({ map: dotTex, transparent: true, depthWrite: false }), 0, TH + .003, 0, false);
   dot.rotation.x = -Math.PI / 2;
+  const fire = makeFire(renderer); scene.add(fire.points);
   const robot = makeRobot(dotTex); scene.add(robot.root);
   ball.visible = dot.visible = robot.root.visible = false;
 
@@ -461,7 +462,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, robot, sample, setTheme, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, fire, robot, sample, setTheme, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -539,6 +540,42 @@ function tick(x, cx, cy) {
 /* ---------- name tags ---------- */
 // Floats over a player's head and always faces whoever is looking. Hidden until it has a name
 const tags = [];
+// The Extreme bot's fire: sparks left along the ball's path that swell, rise and burn out. One draw call for all of them
+function makeFire(renderer) {
+  const N = 150, LIFE = .3, pos = new Float32Array(N * 3), age = new Float32Array(N * 2).fill(1), up = new Float32Array(N * 3), from = new THREE.Vector3(), size = new THREE.Vector2();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('age', new THREE.BufferAttribute(age, 2));      // age: 0 new to 1 gone, and how big
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { high: { value: 400 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute vec2 age; uniform float high; varying float a;
+      void main() { a = age.x; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p;
+        gl_PointSize = a >= 1. ? 0. : age.y * (.65 + .9 * a) * (1. - a * a * .6) * projectionMatrix[1][1] * high * .5 / max(.3, -p.z); }`,
+    fragmentShader: `varying float a;
+      void main() { if (a >= 1.) discard; float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard;
+        float s = (1. - d) * (1. - d) * (3. - 2. * (1. - d)) * (1. - a);
+        vec3 c = mix(mix(vec3(1., .93, .55), vec3(1., .5, .05), smoothstep(0., .3, a + d * .25)), vec3(.85, .1, .02), smoothstep(.3, .9, a + d * .2));
+        gl_FragColor = vec4(c * s, s * .55); }`
+  });
+  const points = new THREE.Points(g, mat); points.frustumCulled = false; points.renderOrder = 3; points.visible = false;
+  let next = 0, going = false;
+  function step(dt, at, on) {
+    if (!points.visible) return;
+    for (let i = 0; i < N; i++) if (age[i * 2] < 1) { age[i * 2] = Math.min(1, age[i * 2] + dt / LIFE); for (let k = 0; k < 3; k++) pos[i * 3 + k] += up[i * 3 + k] * dt; }
+    if (on) {
+      if (!going) from.copy(at);
+      const n = Math.min(24, Math.max(1, Math.ceil(from.distanceTo(at) / .035)));
+      for (let j = 1; j <= n; j++) {
+        const f = j / n, i = next; next = (next + 1) % N;
+        pos[i * 3] = from.x + (at.x - from.x) * f + (Math.random() - .5) * .025; pos[i * 3 + 1] = from.y + (at.y - from.y) * f + (Math.random() - .5) * .025; pos[i * 3 + 2] = from.z + (at.z - from.z) * f;
+        up[i * 3] = (Math.random() - .5) * .25; up[i * 3 + 1] = .12 + Math.random() * .35; up[i * 3 + 2] = .5;
+        age[i * 2] = Math.min(.9, (1 - f) * dt / LIFE); age[i * 2 + 1] = .16 + Math.random() * .13;
+      }
+      from.copy(at);
+    }
+    going = on; mat.uniforms.high.value = renderer.getDrawingBufferSize(size).y;
+    g.attributes.position.needsUpdate = g.attributes.age.needsUpdate = true;
+  }
+  return { points, step, reset(on) { age.fill(1); going = false; points.visible = on; g.attributes.age.needsUpdate = true; } };
+}
 // The gold OG badge, h pixels high with its left edge at x0. Returns how wide it is
 function badge(x, x0, cy, h) {
   const w = h * 1.5; x.save(); x.fillStyle = '#ffc93c'; x.beginPath(); x.roundRect(x0, cy - h / 2, w, h, h * .28); x.fill();
@@ -1122,14 +1159,14 @@ function startMatch(from, remote = null) {
   keys.clear(); world.robot.face(level);
   document.body.classList.add('duel'); $('back').textContent = 'Quit';
   for (const o of [world.ball, world.dot, world.own]) o.visible = true;
-  world.robot.root.visible = !remote; $('foe').textContent = foe(); setSkills();
+  world.fire.reset(!!LEVELS[match.level].perfect && !remote); world.robot.root.visible = !remote; $('foe').textContent = foe(); setSkills();
   for (const g of world.signs) g.visible = false;
   hint(touch ? 'Drag to move your paddle. Swipe up as you hit for more power' : 'Move the mouse to move your paddle. Flick up as you hit for more power', 3000);
   call('Get ready', 1300);
 }
 function endMatch() {
   if (match?.remote && match.phase !== 'over') online.send({ t: 'quit' });
-  match = null; document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
+  match = null; world.fire.reset(false); document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
   for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false; world.paddle.scale.setScalar(big = 1);
   for (const g of world.signs) g.visible = true; keys.clear();
 }
@@ -1191,6 +1228,8 @@ function duel(dt, now) {
   const look = ball.material, theirs = m.ball.vz > 0; look.color.set(m.shot && m.phase === 'rally' ? ABILITIES[m.shot].color : '#fff6e2');
   look.opacity = m.ball.ghost && m.phase === 'rally' ? theirs ? .22 : .5 : 1;
   const b = m.ball; ball.position.set(b.x, b.y, b.z); ball.layers.set(b.z > m.PZ - .1 && m.phase !== 'serve' ? 1 : 0);
+  const lit = world.fire.points.visible && theirs && m.phase === 'rally'; if (lit) look.color.set('#ffd23c');
+  world.fire.step(dt, ball.position, lit);
   if (m.phase === 'serve' || m.phase === 'ready') ball.layers.set(1);
   if (b.z < 1) ball.layers.set(0);
   const over = Math.abs(b.x - TABLE.x) < TABLE.w / 2 && Math.abs(b.z - TABLE.z) < TABLE.l / 2;

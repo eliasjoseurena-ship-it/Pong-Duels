@@ -9,11 +9,12 @@ const TABLE = { x: -1.5, z: 2.1, w: 1.525, l: 2.74, h: .76, net: .1525 };
 const LEVELS = [
   // speed: how fast it moves, react: delay before it reads your shot, noise: how badly it misjudges,
   // err: chance of a bad shot, t: flight time of its shots (lower is faster), wide: how far from centre it aims,
+  // spin: topspin that pulls its shots down onto the table, so they can fly fast and still clear the net,
   // reach: how close your paddle has to be to the ball to hit it
   { name: 'Easy',   speed: .75, react: .36, noise: .08, err: .14, t: .88, wide: .34, reach: .22 },
   { name: 'Normal', speed: 1.25, react: .27, noise: .05, err: .10, t: .68, wide: .56, reach: .18 },
   { name: 'Hard',   speed: 1.9, react: .19, noise: .03, err: .06, t: .53, wide: .68, reach: .16 },
-  { name: 'Extreme', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .44, wide: .72, reach: .155 }
+  { name: 'Extreme', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .24, spin: 4, wide: .72, reach: .155 }
 ];
 // How often a special shot tricks the bot: Easy, Normal, Hard, Extreme
 const FOOLED = [.75, .6, .45, .3], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet'];
@@ -23,8 +24,8 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   const PZ = T.z + T.l / 2 + .15, BZ = T.z - T.l / 2 - .15;       // where each paddle meets the ball
   const REACH = L.reach, BOT_REACH = .11;
   const lim = (v, a, b) => Math.max(a, Math.min(b, v));
-  const ball = { x: T.x, y: 1, z: PZ, vx: 0, vy: 0, vz: 0, ax: 0, kick: 0, boost: 1, ghost: false };      // ax: bends in the air. kick, boost: sideways and forward push at the bounce
-  const plain = () => Object.assign(ball, { ax: 0, kick: 0, boost: 1, ghost: false });
+  const ball = { x: T.x, y: 1, z: PZ, vx: 0, vy: 0, vz: 0, ax: 0, kick: 0, boost: 1, ghost: false, g: 1 };      // ax: bends in the air. g: times normal gravity, until the bounce. kick, boost: sideways and forward push at the bounce
+  const plain = () => Object.assign(ball, { ax: 0, kick: 0, boost: 1, ghost: false, g: 1 });
   const m = {
     you, bot, target, level, phase: 'ready', wait: 1.4, server: 'you', ball, PZ, BZ, R,
     aim: T.x, px: T.x, py: 1, pvx: 0, power: 0, bx: T.x, by: 1, step, serve, receive, remote, rtt: .08, quiet: 0,
@@ -43,11 +44,11 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
 
   // Send the ball so it lands on (tx, tz) after t seconds, slowing it down until it clears the net
   function launch(tx, tz, t, clear = true) {
-    const y1 = T.h + R; let vy;
+    const y1 = T.h + R, F = G * ball.g; let vy;
     for (let i = 0; i < 30; i++, t += .03) {
-      vy = (y1 - ball.y + G / 2 * t * t) / t;
+      vy = (y1 - ball.y + F / 2 * t * t) / t;
       const k = t * (T.z - ball.z) / (tz - ball.z);
-      if (!clear || k <= 0 || k >= t || ball.y + vy * k - G / 2 * k * k > T.h + T.net + R + .03) break;
+      if (!clear || k <= 0 || k >= t || ball.y + vy * k - F / 2 * k * k > T.h + T.net + R + .03) break;
     }
     ball.vx = (tx - ball.x) / t - ball.ax * t / 2; ball.vz = (tz - ball.z) / t; ball.vy = vy;
   }
@@ -84,7 +85,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     struck('you', s);
   }
   function botHit() {
-    ball.z = BZ; plain();
+    ball.z = BZ; plain(); ball.g = L.spin || 1;
     let tx = (rng() * 2 - 1) * L.wide;
     if (level >= 2 && rng() < (level === 2 ? .55 : .75)) tx = -Math.sign(m.px - T.x || 1) * (.35 + rng() * .3);   // Hard and Extreme play away from you
     const deep = T.z + .72 + rng() * .4, t = L.t * (.92 + rng() * .16);
@@ -104,7 +105,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     plain(); m.shot = null; m.phase = 'rally'; tossed = true; last = who; bounces = 0; hits = 0; rate = 1; passed = false;
     const s = who === 'you' ? 1 : -1;
     ball.z = who === 'you' ? PZ : BZ;
-    launch(ball.x + (T.x - ball.x) * .3, T.z + s * .95, .3, false);
+    launch(ball.x + (T.x - ball.x) * .3, T.z + s * .95, who === 'bot' && L.perfect ? .16 : .3, false);
     send('serve', { b: { ...ball } }); on('hit', who);
   }
   function point(who, why) {
@@ -149,7 +150,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     // Your shot has reached your friend: hold it there until their phone says hit or miss
     if (remote && m.phase === 'rally' && last === 'you' && !tossed) { if (!passed && ball.z <= BZ && ball.vz < 0) return; dt *= rate; }
     const oz = ball.z, oy = ball.y;
-    ball.vy -= G * dt; ball.vx += ball.ax * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+    ball.vy -= G * ball.g * dt; ball.vx += ball.ax * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
     const rally = m.phase === 'rally', dx = Math.abs(ball.x - T.x), dz = Math.abs(ball.z - T.z);
     // Net
     if ((oz - T.z) * (ball.z - T.z) < 0 && ball.y > T.h - .05 && ball.y < T.h + T.net + R * .4 && dx < T.w / 2 + .15) {
@@ -158,13 +159,13 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     // Table top
     if (ball.vy < 0 && oy >= T.h + R - .02 && ball.y < T.h + R && dx < T.w / 2 + R && dz < T.l / 2 + R) {
       const hard = ball.vy < -.45;      // a ball settling on the table goes quiet
-      ball.y = T.h + R; ball.vy = Math.min(-ball.vy * .82, 2.9); if (hard) on('bounce');
+      ball.y = T.h + R; ball.g = 1; ball.vy = Math.min(-ball.vy * .82, 2.9); if (hard) on('bounce');
       const side = ball.z > T.z ? 'you' : 'bot';
       if (side !== last) { ball.vx += ball.kick; ball.vz *= ball.boost; ball.kick = 0; ball.boost = 1; }
       if (rally && tossed) {            // first bounce of a serve, on the server's own side
         if (!remote || last === 'you') tossed = false;
         if (last === 'you') { launch(T.x + lim(m.pvx * .2 + (rng() - .5) * .4, -.55, .55), T.z - .85, .52); if (remote) { away(); send('go', { b: { ...ball } }); } else botReads(); }
-        else if (!remote) launch(T.x + (rng() * 2 - 1) * L.wide * .8, T.z + .85 + rng() * .2, .4 + L.t * .2);
+        else if (!remote) { ball.g = L.spin || 1; launch(T.x + (rng() * 2 - 1) * L.wide * .8, T.z + .85 + rng() * .2, .4 * (L.perfect ? .5 : 1) + L.t * .2); }
       } else if (rally) {
         if (!judge()) bounces++;
         else if (side === last) point(last === 'you' ? 'bot' : 'you', 'net');
