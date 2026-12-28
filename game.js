@@ -1530,13 +1530,14 @@ $('mic').addEventListener('click', async () => {
 });
 $('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElement.focus({ preventScroll: true }); });
 
-// Someone else had this player's name first
-let lostName = '';
-const sayLost = () => { if (lostName && playing && !match) { hint(lostName, 5000); lostName = ''; } };
-board.onLost?.((old, now) => { lostName = `Someone already had the name ${old}. You're ${now} now`; showName(); dress(); sayName(); sayLost(); });
+// Told once they're in the basement: someone else had their name first, or they got coins
+let news = '';
+const sayLost = () => { if (news && playing && !match) { hint(news, 5000); news = ''; } };
+board.onLost?.((old, now) => { news = `Someone already had the name ${old}. You're ${now} now`; showName(); dress(); sayName(); sayLost(); });
 board.onMe?.(() => { dress(); sayName(); badgesChanged(); });
 // Banned players get a sign instead of the game. Reloading ends whatever they were in the middle of: match, room and mic
 document.body.classList.toggle('banned', !!board.banned?.()); board.onBan?.(() => location.reload());
+if (board.isCalled) { const got = wallet.open(board.isCalled); if (got) { news = `You got ${got} coins from Elias!`; showCoins(); } }
 board.connect();
 
 // Keep your spot when a new version of the page loads

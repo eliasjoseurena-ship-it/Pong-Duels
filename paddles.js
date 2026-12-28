@@ -29,13 +29,17 @@ const PADDLES = [
     x.fillStyle = '#a3121b'; x.beginPath(); x.moveTo(58, 180); x.lineTo(44, 84); x.lineTo(92, 124); x.lineTo(128, 60); x.lineTo(164, 124); x.lineTo(212, 84); x.lineTo(198, 180); x.fill();
     x.fillStyle = '#fff3c4'; for (const [a, b] of [[44, 80], [128, 56], [212, 80]]) { x.beginPath(); x.arc(a, b, 11, 0, 7); x.fill(); } x.fillRect(62, 158, 132, 10); } }
 ];
+// Coins from the owner. The player's own phone picks its gift up, once, the next time it opens the game. at: when it was given.
+// Only someone who already had the name then gets it. To give another one, add a line with a new id
+const GIFTS = [{ id: 'g1', to: 'BenNov 226', coins: 15, at: 1798482107156 }];
 const wallet = (() => {
-  const KEY = 'pong-duels-coins', w = { coins: 0, paddles: ['classic'], skills: [] };      // skills: 'paddle:ability'
+  const KEY = 'pong-duels-coins', w = { coins: 0, paddles: ['classic'], skills: [], gifts: [] };      // skills: 'paddle:ability'
   let isNew = true;
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s) {
       isNew = false; w.coins = Math.max(0, Math.floor(+s.coins) || 0);
+      w.gifts = GIFTS.map(g => g.id).filter(id => s.gifts?.includes?.(id));
       w.paddles = PADDLES.map(p => p.id).filter(id => id === 'classic' || s.paddles?.includes?.(id));
       w.skills = PADDLES.flatMap(p => p.has.map(a => `${p.id}:${a}`)).filter(k => s.skills?.includes?.(k));
     }
@@ -47,6 +51,8 @@ const wallet = (() => {
     add(n) { w.coins += n; save(); },
     owns: i => !!PADDLES[i] && (!!board.owner?.() || w.paddles.includes(PADDLES[i].id)),      // the owner has them all
     knows: (i, a) => w.skills.includes(`${PADDLES[i].id}:${a}`),
+    // Opens this player's gifts and gives back how many coins were in them
+    open(mine) { let n = 0; for (const g of GIFTS) if (!w.gifts.includes(g.id) && mine(g.to, g.at)) { w.gifts.push(g.id); n += g.coins; } if (n) api.add(n); return n; },
     // Both give back whether it worked. An ability can only be bought for a paddle you have
     buy(i) { if (api.owns(i) || !PADDLES[i] || !pay(PADDLES[i].price)) return false; w.paddles.push(PADDLES[i].id); save(); return true; },
     learn(i, a) { if (!api.owns(i) || !PADDLES[i].has.includes(a) || api.knows(i, a) || !pay(ABILITIES[a].price)) return false; w.skills.push(`${PADDLES[i].id}:${a}`); save(); return true; }

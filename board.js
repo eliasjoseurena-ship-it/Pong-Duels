@@ -298,6 +298,8 @@ const board = window.claude?.use ? (() => {
     }
     clearTimeout(timer); timer = setTimeout(() => { rooms.refresh(); queue(() => claims.tell().then(sign).catch(() => {})); }, 1200); return { name: nameOf(me) };
   }
+  // Is this player the one who had this name at that time?
+  const isCalled = (name, at) => !me.own && !!me.w && names.key(me.w) === names.key(name) && claims.fits(me.w, me.id) && (me.since || me.born || 0) <= at;
   // Puts on a badge, or '' for none
   function wear(g) { me.g = g; put(KEY, me); clearTimeout(timer); timer = setTimeout(() => { rooms.refresh(); queue(() => claims.tell().then(sign).catch(() => {})); }, 1200); }
   // The owner's code. Resolves to true if it was right; from then on this phone plays under the owner's name
@@ -413,5 +415,5 @@ const board = window.claude?.use ? (() => {
     for (const url of SERVERS) link(url);
   }
   was = out();
-  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, isCalled, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();
