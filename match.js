@@ -14,10 +14,11 @@ const LEVELS = [
   { name: 'Easy',   speed: .75, react: .36, noise: .08, err: .14, t: .88, wide: .34, reach: .22 },
   { name: 'Normal', speed: 1.25, react: .27, noise: .05, err: .10, t: .68, wide: .56, reach: .18 },
   { name: 'Hard',   speed: 1.9, react: .19, noise: .03, err: .06, t: .53, wide: .68, reach: .16 },
-  { name: 'Extreme', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .24, spin: 4, wide: .72, reach: .155 }
+  { name: 'Extreme', speed: 2.15, react: .165, noise: .026, err: .05, t: .48, wide: .7, reach: .158 },
+  { name: 'Impossible', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .24, spin: 4, wide: .72, reach: .155 }
 ];
-// How often a special shot tricks the bot: Easy, Normal, Hard, Extreme
-const FOOLED = [.75, .6, .45, .3], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet'];
+// How often a special shot tricks the bot: Easy, Normal, Hard, Extreme, Impossible
+const FOOLED = [.75, .6, .45, .38, 0], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet'];
 // The first to reach `target` points wins
 function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Math.random, remote = null }) {
   const L = LEVELS[level], T = TABLE, G = 9.8, R = .024, STEP = 1 / 200;
@@ -87,7 +88,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   function botHit() {
     ball.z = BZ; plain(); ball.g = L.spin || 1;
     let tx = (rng() * 2 - 1) * L.wide;
-    if (level >= 2 && rng() < (level === 2 ? .55 : .75)) tx = -Math.sign(m.px - T.x || 1) * (.35 + rng() * .3);   // Hard and Extreme play away from you
+    if (level >= 2 && rng() < [.55, .65, .75][level - 2]) tx = -Math.sign(m.px - T.x || 1) * (.35 + rng() * .3);   // Hard and up play away from you
     const deep = T.z + .72 + rng() * .4, t = L.t * (.92 + rng() * .16);
     if (rng() < L.err) {
       if (rng() < .5) launch(T.x + tx, T.z + T.l / 2 + .2 + rng() * .2, t);                // long

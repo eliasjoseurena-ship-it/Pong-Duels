@@ -53,5 +53,5 @@ const wallet = (() => {
   };
   return api;
 })();
-// What a finished match pays. level: Easy, Normal, Hard, Extreme, or null for a match against a friend. goal: 5, 10 or 15 points
-const matchCoins = (points, won, level, goal) => points + (won ? level === null ? 20 : Math.round([5, 10, 20, 40][level] * (goal + 5) / 10) : 0);
+// What a finished match pays. level: Easy, Normal, Hard, Extreme, Impossible, or null for a match against a friend. goal: 5, 10 or 15 points
+const matchCoins = (points, won, level, goal) => points + (won ? level === null ? 20 : Math.round([5, 10, 20, 30, 40][level] * (goal + 5) / 10) : 0);

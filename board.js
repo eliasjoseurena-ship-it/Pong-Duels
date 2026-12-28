@@ -1,6 +1,6 @@
 /* Live leaderboard. One document per player at scores/<their id>: { pts, wins, draws, losses }.
    Names are never stored: they are looked up each time the board is drawn. */
-const WIN_POINTS = [1, 2, 3, 5], ONLINE_POINTS = 3;              // Easy, Normal, Hard, Extreme. ONLINE_POINTS: beating a friend
+const WIN_POINTS = [1, 2, 3, 4, 5], ONLINE_POINTS = 3;              // Easy, Normal, Hard, Extreme, Impossible. ONLINE_POINTS: beating a friend
 const pointsFor = level => level === null ? ONLINE_POINTS : WIN_POINTS[level], MOST = Math.max(...WIN_POINTS, ONLINE_POINTS);      // level null: online
 // The public link has no server of its own. Scores travel through free public message servers (MQTT), which remember the
 // last message of each player. Anyone can write to those servers, so every phone checks what it gets:

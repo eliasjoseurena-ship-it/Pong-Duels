@@ -540,7 +540,7 @@ function tick(x, cx, cy) {
 /* ---------- name tags ---------- */
 // Floats over a player's head and always faces whoever is looking. Hidden until it has a name
 const tags = [];
-// The Extreme bot's fire: sparks left along the ball's path that swell, rise and burn out. One draw call for all of them
+// The Impossible bot's fire: sparks left along the ball's path that swell, rise and burn out. One draw call for all of them
 function makeFire(renderer) {
   const N = 150, LIFE = .3, pos = new Float32Array(N * 3), age = new Float32Array(N * 2).fill(1), up = new Float32Array(N * 3), from = new THREE.Vector3(), size = new THREE.Vector2();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('age', new THREE.BufferAttribute(age, 2));      // age: 0 new to 1 gone, and how big
@@ -822,7 +822,7 @@ function makeRobot(dotTex) {
   const face = (level, mood = '') => {
     const x = faceTex.image.getContext('2d'); x.clearRect(0, 0, 512, 288);
     x.fillStyle = '#17181d'; x.beginPath(); x.roundRect(6, 6, 500, 276, 110); x.fill();
-    x.fillStyle = x.strokeStyle = ['#ffd257', '#ffffff', '#ff4a40', '#c35bff'][level]; x.lineWidth = 22; x.lineCap = 'round';
+    x.fillStyle = x.strokeStyle = ['#ffd257', '#ffffff', '#ff4a40', '#ff9a1f', '#c35bff'][level]; x.lineWidth = 22; x.lineCap = 'round';
     for (const s of [-1, 1]) {
       const cx = 256 + s * 92;
       if (mood === 'glad') { x.beginPath(); x.arc(cx, 150, 40, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); }
@@ -1347,8 +1347,8 @@ $('match').addEventListener('click', () => {
   else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
-const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard, Extreme
-const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.', 'Almost impossible. Good luck!'];
+const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard, Extreme, Impossible
+const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.', 'Harder than Hard. 4 points a win.', 'Never been beaten. Good luck!'];
 function pick(row, i) {
   choice[row] = i;
   [...$(row).children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
@@ -1527,6 +1527,6 @@ board.connect();
 // Keep your spot when a new version of the page loads
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot } : null }));
-const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ((k === 'level' ? [0, 1, 2, 3] : [0, 1, 2]).includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
+const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ((k === 'level' ? [0, 1, 2, 3, 4] : [0, 1, 2]).includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }
