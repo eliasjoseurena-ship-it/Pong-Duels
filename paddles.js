@@ -45,7 +45,7 @@ const wallet = (() => {
   const api = {
     coins: () => w.coins, isNew: () => isNew,
     add(n) { w.coins += n; save(); },
-    owns: i => w.paddles.includes(PADDLES[i]?.id),
+    owns: i => !!PADDLES[i] && (!!board.owner?.() || w.paddles.includes(PADDLES[i].id)),      // the owner has them all
     knows: (i, a) => w.skills.includes(`${PADDLES[i].id}:${a}`),
     // Both give back whether it worked. An ability can only be bought for a paddle you have
     buy(i) { if (api.owns(i) || !PADDLES[i] || !pay(PADDLES[i].price)) return false; w.paddles.push(PADDLES[i].id); save(); return true; },

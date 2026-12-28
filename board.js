@@ -113,7 +113,7 @@ const board = window.claude?.use ? (() => {
   // #1 only shows while they're at the top, so it goes away by itself, and comes back if they do
   const isFirst = d => { if (!d.id) return false; const r = rows.get(d.id); return !!r && onWall(r) && ![...rows.values()].some(o => o !== r && onWall(o) && rank(o, r) < 0); };
   const badgeOf = d => {
-    const may = { check: () => !!d.own, og: () => isOg(d), first: () => isFirst(d) };
+    const may = { check: () => !!d.own, og: () => !!d.own || isOg(d), first: () => isFirst(d) };
     if (d.g === '' || (d.g && Object.hasOwn(BADGES, d.g) && (!may[d.g] || may[d.g]()))) return d.g;
     return d.own ? 'check' : isOg(d) ? 'og' : '';
   };

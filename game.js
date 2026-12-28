@@ -1379,11 +1379,12 @@ function showTab(name) {
 }
 // Which badges this player has. #1 leaves again when they lose the spot
 const HAVE = { check: () => board.owner(), og: () => board.og(), first: () => board.first(), slayer: () => rec.extreme > 0, duel: () => rec.online >= 5, star: () => myLevel().n >= 5, rich: () => PADDLES.every((p, i) => wallet.owns(i)) };
+const hasBadge = id => HAVE[id]() || (id !== 'first' && board.owner());      // the owner has them all, but #1 has to be won
 let badgesDrawn = '';
 function showBadges() {
   $('naming').hidden = $('kinds').hidden = $('dots').hidden = true; $('badges').hidden = false; $('toBadges').setAttribute('aria-pressed', true);
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', false);
-  const on = board.badge(), ids = Object.keys(BADGES).filter(id => id !== 'check' || board.owner()), have = ids.filter(id => HAVE[id]());       // nobody else sees the owner's check mark in here
+  const on = board.badge(), ids = Object.keys(BADGES).filter(id => id !== 'check' || board.owner()), have = ids.filter(hasBadge);       // nobody else sees the owner's check mark in here
   badgesDrawn = on + have;
   const tile = (id, el, says) => { const t = document.createElement(el), s = document.createElement('small'); s.textContent = says; t.append(badgeImg(id, 30), BADGES[id].name, s); return t; };
   $('haveB').replaceChildren(...have.map(id => {
@@ -1398,7 +1399,7 @@ function myBadge() { const id = board.badge(); $('myBadge').replaceChildren(...(
 function badgesChanged() {
   if (!board.badge) return;
   nameTags(); if (!$('naming').hidden) myBadge();
-  if (!$('badges').hidden && badgesDrawn !== board.badge() + Object.keys(HAVE).filter(id => HAVE[id]())) showBadges();
+  if (!$('badges').hidden && badgesDrawn !== board.badge() + Object.keys(HAVE).filter(hasBadge)) showBadges();
 }
 if (board.badge) $('toBadges').addEventListener('click', showBadges); else $('toBadges').hidden = true;      // only where the leaderboard gives out names
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
