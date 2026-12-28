@@ -8,7 +8,7 @@ const pointsFor = level => level === null ? ONLINE_POINTS : WIN_POINTS[level], M
 // - phones remember the top rows and put them back if a server forgets or someone wipes them
 // - points must fit the wins, and the matches must fit in the time since that player started
 // A made-up score that passes those checks is still possible. Put its id in BANNED to take it off the wall.
-const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v1/', BAN_TOPIC = 'pong-duels-bans/v2/', HERE_TOPIC = 'pong-duels-here/v1/', NAME_TOPIC = 'pong-duels-names/v1/', OG_TOPIC = 'pong-duels-og/v1/';
+const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v1/', BAN_TOPIC = 'pong-duels-bans/v2/', HERE_TOPIC = 'pong-duels-here/v1/', NAME_TOPIC = 'pong-duels-names/v1/', OG_TOPIC = 'pong-duels-og/v1/', MOVE_TOPIC = 'pong-duels-moves/v1/';
 const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
 // Players banned from the whole game. A name here counts only for players who started before BAN_BEFORE, so someone new can use it.
 // (lower case). The owner's phone turns it into a signed ban on that player's id, which stays when they change their name.
@@ -132,6 +132,42 @@ const board = window.claude?.use ? (() => {
     if (!ogs.has(r.id) && isOg(r)) ogMarks.give(r.id).catch(() => {});
   };
 
+  /* ----- moved accounts: old player id -> { to: new id, t, text } -----
+     For someone whose browser lost their account. The owner's phone signs { to, d: [time, points, wins, draws, losses, started, name since], w: name }.
+     The new account adds those up once and gets the name; the old one leaves the wall */
+  let onMoved = () => {};
+  const moves = (() => {
+    const KEPT = 'pong-duels-moves', map = new Map(), says = (from, to, d, w) => enc.encode(`pong-duels-move:${from}:${to}:${d}:${w}`), isId = v => /^[0-9a-f]{24}$/.test(v);
+    async function take(from, text) {
+      if (text.length > 700 || map.get(from)?.text === text) return;
+      try {
+        const { k, o, to, d, w, s } = JSON.parse(text);
+        if (!isId(to) || to === from || !Array.isArray(d) || d.length !== 7 || !d.every(v => Number.isSafeInteger(v) && v >= 0) || typeof w !== 'string' || d[0] > Date.now() + 6e5 || d[0] <= map.get(from)?.t) return;
+        if (!await isOwner(o, await idOf(k)) || !await crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(k), EC, false, ['verify']), raw(s), says(from, to, d, w)) || d[0] <= map.get(from)?.t) return;
+        map.set(from, { to, t: d[0], text }); put(KEPT, [...map].map(([id, m]) => [id, m.text])); show(); onMe();
+        if (to === me.id) queue(() => arrive(from, d, w).catch(() => {}));
+      } catch {}
+    }
+    async function arrive(from, [, pts, wins, draws, losses, born, since], w) {
+      if (me.got?.includes(from)) return;
+      (me.got ||= []).push(from); me.pts += pts; me.wins += wins; me.draws += draws; me.losses += losses;
+      if (born) me.born = Math.min(born, me.born || born);
+      if (w && names.check(w).name === w) { me.w = w; me.since = Math.max(since || born, OPENED); }
+      put(KEY, me); onMoved({ pts, wins }); await claims.tell(true); await sign(); rooms.refresh(); onMe();
+    }
+    async function give(from, to) {
+      const r = rows.get(from), c = claims.get(from);
+      if (!me.own || !isId(from) || !isId(to) || from === to || from === me.id || to === me.id || map.has(from) || (!r && !c)) return false;
+      const d = [Date.now(), r?.pts || 0, r?.wins || 0, r?.draws || 0, r?.losses || 0, r?.born || 0, c?.t || 0], w = r?.w || (c && JSON.parse(c.text).w) || '';
+      const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']), text = JSON.stringify({ k: me.pub, o: me.own, to, d, w, s: b64(await crypto.subtle.sign(SIGN, key, says(from, to, d, w))) });
+      const og = ogs.get(from)?.on;
+      await take(from, text); for (const ws of links.values()) publish(ws, from, text, MOVE_TOPIC);
+      if (og) { await ogMarks.give(to); await ogMarks.give(from, false); }
+      return true;
+    }
+    return { map, topic: MOVE_TOPIC, take, give, load() { for (const [id, text] of get(KEPT) || []) take(id, text); } };
+  })();
+
   /* ----- whose name is whose -----
      A player with a typed name claims it: { k: public key, d: [since when, last renewed], w: name ('' gives it back), s: signature }.
      Each player has one claim, so one name. If two claim the same name it belongs to whoever had it first, and the other
@@ -139,7 +175,7 @@ const board = window.claude?.use ? (() => {
   const claims = (() => {
     const KEPT = 'pong-duels-names', LONG = 60 * 864e5, all = new Map(); let onLost = () => {};       // all: player id -> { key, t, u, text }
     const says = (id, t, u, w) => enc.encode(`pong-duels-claim:${id}:${t}:${u}:${w}`), first = (a, b) => a.t - b.t || (a.id < b.id ? -1 : 1);
-    const holder = key => { let best = null; if (key) for (const c of all.values()) if (c.key === key && Date.now() - c.u < LONG && (!best || first(c, best) < 0)) best = c; return best; };
+    const holder = key => { let best = null; if (key) for (const c of all.values()) if (c.key === key && !moves.map.has(c.id) && !me.got?.includes(c.id) && Date.now() - c.u < LONG && (!best || first(c, best) < 0)) best = c; return best; };
     const fits = (w, id) => { const h = holder(names.key(w)); return !h || h.id === id; };
     async function take(id, text) {
       if (text.length > 500 || all.get(id)?.text === text) return;
@@ -170,8 +206,8 @@ const board = window.claude?.use ? (() => {
     const RANDOM = new RegExp(`^(${NAME_A.join('|')}) ?(${NAME_B.join('|')}) ?\\d+$`, 'i');       // looks like a name the game gave someone
     return {
       take, tell, fits, settle, onLost(f) { onLost = f; },
-      taken(w) { const key = names.key(w); return RANDOM.test(w) || !fits(w, me.id) || [...rows.values()].some(r => r.id !== me.id && !r.own && r.w && names.key(r.w) === key && fits(r.w, r.id)); },
-      load() { for (const [id, text] of get(KEPT) || []) take(id, text); }, list: () => [...all].map(([id, c]) => [id, c.text]), named: () => [...all].filter(([, c]) => c.key).map(([id, c]) => [id, JSON.parse(c.text).w])
+      taken(w) { const key = names.key(w); return RANDOM.test(w) || !fits(w, me.id) || [...rows.values()].some(r => r.id !== me.id && !r.own && !moves.map.has(r.id) && r.w && names.key(r.w) === key && fits(r.w, r.id)); },
+      load() { for (const [id, text] of get(KEPT) || []) take(id, text); }, list: () => [...all].map(([id, c]) => [id, c.text]), get: id => all.get(id), named: () => [...all].filter(([, c]) => c.key).map(([id, c]) => [id, JSON.parse(c.text).w])
     };
   })();
 
@@ -198,7 +234,7 @@ const board = window.claude?.use ? (() => {
     const g = picked(m.g) !== undefined && await crypto.subtle.verify(SIGN, key, raw(m.h), badgeText(id, t, m.g)).catch(() => false) ? m.g : undefined;
     return { id, pts, wins, draws, losses, a, b, n, w, g, born, t, text, own };
   }
-  const rank = (x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t, onWall = r => !r.own && !banned(r);
+  const rank = (x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t, onWall = r => !r.own && !banned(r) && !moves.map.has(r.id);
   const sorted = () => [...rows.values()].sort(rank);
   const view = () => {
     const all = sorted().filter(onWall), at = all.findIndex(r => r.id === me.id);
@@ -233,13 +269,13 @@ const board = window.claude?.use ? (() => {
         const type = buf[0], body = buf.subarray(i, i + len); buf = buf.slice(i + len);
         if (type === 0x20) {
           if (body[1]) { ws.close(); return; }
-          ws.send(packet(0x82, [0, 1, ...str(ROOM_TOPIC + '+'), 0, ...str(LIST_TOPIC + '+'), 0, ...str(BAN_TOPIC + '+'), 0, ...str(HERE_TOPIC + '+'), 0, ...str(NAME_TOPIC + '+'), 0, ...str(OG_TOPIC + '+'), 0])); ping = setInterval(() => ws.readyState === 1 && ws.send(packet(0xC0, [])), 45000);
+          ws.send(packet(0x82, [0, 1, ...str(ROOM_TOPIC + '+'), 0, ...str(LIST_TOPIC + '+'), 0, ...str(BAN_TOPIC + '+'), 0, ...str(HERE_TOPIC + '+'), 0, ...str(NAME_TOPIC + '+'), 0, ...str(OG_TOPIC + '+'), 0, ...str(MOVE_TOPIC + '+'), 0])); ping = setInterval(() => ws.readyState === 1 && ws.send(packet(0xC0, [])), 45000);
         } else if (type === 0x90) {
           wait = 3000; links.set(url, ws); state = 'live'; show(); rooms.linked(ws); active.linked(ws);
           // Give the server a moment to send what it has, then put back anything it's missing. Random waits, so phones don't all do it at once
           setTimeout(() => {
             if (me.row && got.get(me.id) !== me.row) publish(ws, me.id, me.row);
-            for (const { map, topic } of [banMarks, ogMarks]) for (const [id, b] of map) if (got.get(topic + id) !== b.text) publish(ws, id, b.text, topic);
+            for (const { map, topic } of [banMarks, ogMarks, moves]) for (const [id, b] of map) if (got.get(topic + id) !== b.text) publish(ws, id, b.text, topic);
             for (const [id, text] of claims.list()) if (id === me.id && got.get(NAME_TOPIC + id) !== text) publish(ws, id, text, NAME_TOPIC);
             queue(() => claims.tell().catch(() => {}));
             setTimeout(() => { for (const r of sorted().slice(0, 25)) if (got.get(r.id) !== r.text) publish(ws, r.id, r.text); for (const [id, text] of claims.list().slice(0, 60)) if (got.get(NAME_TOPIC + id) !== text) publish(ws, id, text, NAME_TOPIC); }, 4000 + pick(20000));
@@ -251,8 +287,8 @@ const board = window.claude?.use ? (() => {
             if (beats++ < 1500) rooms.take(topic.slice(LIST_TOPIC.length), text, type & 1, ws);
           } else if (topic.startsWith(HERE_TOPIC)) {
             active.take(topic.slice(HERE_TOPIC.length), text);
-          } else if (topic.startsWith(BAN_TOPIC) || topic.startsWith(OG_TOPIC) || topic.startsWith(NAME_TOPIC)) {
-            const to = topic.startsWith(BAN_TOPIC) ? banMarks : topic.startsWith(OG_TOPIC) ? ogMarks : claims, who = topic.slice(topic.lastIndexOf('/') + 1);
+          } else if (topic.startsWith(BAN_TOPIC) || topic.startsWith(OG_TOPIC) || topic.startsWith(NAME_TOPIC) || topic.startsWith(MOVE_TOPIC)) {
+            const to = topic.startsWith(BAN_TOPIC) ? banMarks : topic.startsWith(OG_TOPIC) ? ogMarks : topic.startsWith(MOVE_TOPIC) ? moves : claims, who = topic.slice(topic.lastIndexOf('/') + 1);
             if (extra++ < 5000 && /^[0-9a-f]{24}$/.test(who)) { got.set(topic, text); if (text) to.take(who, text); }
           } else if (count++ < 3000 && topic.startsWith(ROOM_TOPIC) && /^[0-9a-f]{24}$/.test(id)) { got.set(id, text); if (text) take(id, text); }
         }
@@ -331,7 +367,7 @@ const board = window.claude?.use ? (() => {
     for (const r of rooms.list()) all.set(r.id, { name: r.name, pts: 0, badge: r.badge });
     for (const r of rows.values()) all.set(r.id, { name: r.own ? '' : nameOf(r), pts: r.pts, badge: badgeOf(r) });
     for (const [id, b] of bans) if (b.on && !all.has(id)) all.set(id, { name: 'Someone', pts: 0, badge: '' });
-    all.delete(me.id);
+    all.delete(me.id); for (const id of moves.map.keys()) all.delete(id);
     return [...all].filter(([, p]) => p.name && p.badge !== 'check').map(([id, p]) => ({ id, ...p, banned: bans.has(id) ? bans.get(id).on : rows.has(id) && banned(rows.get(id)) })).sort((p, q) => q.pts - p.pts || p.name.localeCompare(q.name));
   }
   // Reads a friend's answer: { name, badge() }, or null if it makes no sense
@@ -420,12 +456,12 @@ const board = window.claude?.use ? (() => {
   })();
   function connect() {
     if (started) return; started = true;
-    banMarks.load(); ogMarks.load(); claims.load();
+    banMarks.load(); ogMarks.load(); moves.load(); claims.load();
     for (const [id, text] of get(SEEN) || []) take(id, text);
     if (me.row) take(me.id, me.row);
     setTimeout(() => { if (state === 'wait') { state = 'slow'; show(); } }, 10000);
     for (const url of SERVERS) link(url);
   }
   was = out();
-  return { hosted: true, ban, players, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, isCalled, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, ban, players, move: moves.give, onMoved(f) { onMoved = f; }, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, isCalled, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

@@ -1541,16 +1541,19 @@ board.onMe?.(() => { dress(); sayName(); badgesChanged(); });
 /* ---------- the owner's ban hammer ---------- */
 // A ban is signed by the owner's phone (see board.js), so for anyone else these buttons would do nothing
 function showHammer() { $('hammer').hidden = !board.owner?.() || !board.players; }
-let sure = null, sureTimer;                    // the player whose Ban button was tapped once
+let sure = null, sureTimer, moving = null;     // sure: the player whose button was tapped once. moving: the lost account that goes to someone's new one
 function showBans() {
   const q = $('bansQ').value.trim().toLowerCase(), all = board.players(), some = all.filter(p => p.name.toLowerCase().includes(q)), at = $('bans').scrollTop;
   if (!some.length) $('bansSay').textContent = all.length ? 'No player with that name' : 'No players found yet. Give it a few seconds';
-  else if (/^No /.test($('bansSay').textContent)) $('bansSay').textContent = '';
+  else if (!moving && /^No /.test($('bansSay').textContent)) $('bansSay').textContent = '';
   $('bansL').replaceChildren(...[...some.filter(p => !p.banned), ...some.filter(p => p.banned)].slice(0, 60).map(p => {
     const row = document.createElement('div'), name = document.createElement('span'), pts = document.createElement('small'), b = document.createElement('button');
     row.setAttribute('role', 'listitem'); row.classList.toggle('out', p.banned); name.textContent = p.name; pts.textContent = p.pts ? `${p.pts} ${p.pts === 1 ? 'point' : 'points'}` : '';
     b.type = 'button'; b.textContent = p.banned ? 'Unban' : sure === p.id ? 'Sure?' : 'Ban'; b.classList.toggle('sure', sure === p.id); b.setAttribute('aria-label', `${b.textContent} ${p.name}`);
-    b.addEventListener('click', () => useHammer(p)); row.append(name); if (p.badge) row.append(badgeImg(p.badge, 22)); row.append(pts, b); return row;
+    b.addEventListener('click', () => useHammer(p)); row.append(name); if (p.badge) row.append(badgeImg(p.badge, 22)); row.append(pts);
+    const v = document.createElement('button'); v.type = 'button'; v.className = 'move'; v.textContent = !moving ? 'Move' : moving.id === p.id ? 'Cancel' : sure === 'to' + p.id ? 'Sure?' : 'To this one';
+    v.classList.toggle('sure', sure === 'to' + p.id); v.setAttribute('aria-label', `${v.textContent} ${p.name}`); v.addEventListener('click', () => moveAccount(p));
+    if (!p.banned) row.append(v); if (!moving) row.append(b); return row;
   }));
   $('bans').scrollTop = at;
 }
@@ -1564,7 +1567,20 @@ async function useHammer(p) {
   $('slam').classList.remove('on'); $('bansL').classList.remove('hit'); void $('slam').offsetWidth; $('slam').classList.add('on');
   setTimeout(() => { sound.play('slam'); $('bansL').classList.add('hit'); }, calm ? 0 : 440); setTimeout(() => $('slam').classList.remove('on'), 1300);
 }
-$('hammer').addEventListener('click', () => { if (!world || match) return; holdStill(); sound.wake(); sure = null; $('bansQ').value = $('bansSay').textContent = ''; showBans(); $('bans').showModal(); $('bansX').focus(); });
+// For a player whose phone lost their account: pick the old one, then the new one
+async function moveAccount(p) {
+  clearTimeout(sureTimer); const say = t => { $('bansSay').textContent = t; };
+  if (!moving) { moving = p; sure = null; $('bansQ').value = ''; say(`Which one is ${p.name}'s new account?`); }
+  else if (moving.id === p.id) { moving = sure = null; say(''); }
+  else if (sure !== 'to' + p.id) { sure = 'to' + p.id; say(`Everything ${moving.name} had goes to ${p.name}. This can't be undone`); }
+  else { const from = moving; moving = sure = null; say(await board.move(from.id, p.id).catch(() => false) ? `Done! ${p.name} gets ${from.name}'s account back` : "That didn't work. Try again"); }
+  showBans();
+}
+board.onMoved?.(({ pts, wins }) => {
+  rec.w += wins; save(); wallet.add(10 * wins); showCoins(); showLevel(); showRecord();      // nobody knows how many coins they had: 10 for each win
+  news = `Your account is back! ${wins} ${wins === 1 ? 'win' : 'wins'}, ${pts} ${pts === 1 ? 'point' : 'points'}`; showName(); dress(); sayName(); sayLost();
+});
+$('hammer').addEventListener('click', () => { if (!world || match) return; holdStill(); sound.wake(); sure = moving = null; $('bansQ').value = $('bansSay').textContent = ''; showBans(); $('bans').showModal(); $('bansX').focus(); });
 $('bansQ').addEventListener('input', showBans);
 $('bansX').addEventListener('click', () => $('bans').close());
 showHammer();
