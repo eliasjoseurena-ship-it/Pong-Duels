@@ -26,6 +26,7 @@ A first-person 3D ping pong game that runs in the browser. Play first to 5, 10 o
 - `voice.js`: voice chat inside a room, straight between the two phones
 - `paddles.js`: the paddles, their abilities, prices and coins
 - `themes.js`: the wall and light colors in the TV's catalog
+- `badges.js`: the badges players can wear next to their name
 - `names.js`: the filter for names people type
 - `board.js`: the wall leaderboard. Signed scores shared through free public MQTT servers; `BANNED` takes a cheater off the wall, `BAN_NAMES` bans a player from the whole game, and the owner's phone signs that ban. It also keeps each typed name to one player, signs the OG badge, and counts how many people have the game open, for the board left of the TV
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261228-003623">
+<meta name="version" content="20261228-041721">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -90,7 +90,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .pair b{display:block;color:#fff;font:400 26px/1.2 "Lilita One","Arial Black",sans-serif;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 #rooms{display:grid;gap:8px;margin-top:12px;max-height:min(46vh,340px);overflow-y:auto;overscroll-behavior:contain}
 #rooms button,#rooms button:hover,#rooms button:active{display:flex;align-items:center;gap:9px;width:100%;min-height:54px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:20px;text-align:left}
-#rooms svg{flex:none;width:22px;height:22px}#rooms i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
+img.badge{flex:none;display:block}#rooms i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
 #rooms button:disabled{color:#b98f8c;cursor:default}#rooms button:disabled i{background:none}
 #noRooms:empty{display:none}#net input[type=search]{appearance:none;-webkit-appearance:none}
 /* Customize panel: on the left, your character shows on the right */
@@ -101,10 +101,14 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #themeList i{display:block;height:32px;margin-bottom:7px;border-radius:11px}#themeList button[aria-pressed=true]{background:#ffd257;color:#35161a}
 @media (max-height:460px){#themes{padding:12px 16px}#themeList{gap:7px;margin-top:8px}#themeList button,#themeList button:hover,#themeList button:active{padding:5px 5px 7px;font-size:16px}#themeList i{height:23px;margin-bottom:5px}}
 #themed,#themed:hover,#themed:active,#shopped,#shopped:hover,#shopped:active,#dressed,#dressed:hover,#dressed:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
-#level{grid-template-columns:repeat(6,1fr)}#level button{grid-column:span 2;min-height:40px}#level button:nth-child(n+4){grid-column:span 3}.og{display:inline-grid;place-items:center;flex:none;height:22px;padding:0 8px;border-radius:7px;background:#ffc93c;color:#4a2600;font:400 15px/1 'Lilita One','Arial Black',sans-serif;letter-spacing:.5px}.og[hidden]{display:none}
+#level{grid-template-columns:repeat(6,1fr)}#level button{grid-column:span 2;min-height:40px}#level button:nth-child(n+4){grid-column:span 3}
 #dress .seg{margin-top:12px}#tabs{grid-template-columns:repeat(6,1fr)}#dress .seg button{padding:0;font-size:clamp(13px,1.9vw,16px)}
 #dress [hidden]{display:none}
-#naming{margin-top:14px;text-align:center}#naming [hidden]{display:none}#codeSays{min-height:1.4em;margin:0 0 6px;color:#ffd257}#fName{margin-bottom:10px}#fName .ask input{height:46px}#fName .go,#fName .go:hover,#fName .go:active{min-height:46px}.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 2px}.tag svg{width:26px;height:26px}#myTag{font:400 30px/1.2 "Lilita One","Arial Black",sans-serif}
+#dress header{gap:8px}#dress h2{margin-right:auto}#toBadges,#toBadges:hover,#toBadges:active{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:44px;padding:0 14px 0 10px;border-radius:22px;font-size:16px;color:#fff;background:#200b0e}#toBadges svg{width:25px;height:25px;flex:none}#toBadges[aria-pressed=true]{background:#6b1c22;box-shadow:inset 0 0 0 2px #ffc93c}
+#badges h3{margin:12px 0 6px;font-size:16px}.shelfB{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.shelfB>*,.shelfB>button:hover,.shelfB>button:active{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;min-height:80px;padding:9px 3px 7px;border-radius:14px;color:#f3dcd9;background:#200b0e;font-size:13px;line-height:1.15;text-align:center;box-shadow:none}.shelfB>[aria-pressed=true],.shelfB>[aria-pressed=true]:hover{color:#fff;background:#6b1c22;box-shadow:inset 0 0 0 2px #ffc93c}.shelfB small{font-size:11.5px;color:#cfa9a6;font-weight:700}#lockB img{filter:grayscale(1) brightness(.6)}#badges .none{grid-column:1/-1;min-height:0;padding:12px;color:#cfa9a6}
+@media(max-width:600px){#dress #dressT{font-size:17px}#dress #dressed{padding:0 15px}}
+@media(max-width:800px){#toBadges span{display:none}#toBadges,#toBadges:hover,#toBadges:active{padding:0}#dress h2{font-size:21px}.shelfB{grid-template-columns:repeat(3,1fr)}}
+#naming{margin-top:14px;text-align:center}#naming [hidden]{display:none}#codeSays{min-height:1.4em;margin:0 0 6px;color:#ffd257}#fName{margin-bottom:10px}#fName .ask input{height:46px}#fName .go,#fName .go:hover,#fName .go:active{min-height:46px}.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 2px}#myBadge{display:flex}#myBadge:empty{display:none}#myTag{font:400 30px/1.2 "Lilita One","Arial Black",sans-serif}
 #reroll,#reroll:hover,#reroll:active,#hasCode,#hasCode:hover,#hasCode:active{min-height:46px;padding:0 clamp(10px,2vw,24px);border-radius:23px;background:#200b0e;color:#fff;font-size:clamp(14px,2.1vw,17px)}
 #dots{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px;justify-items:center}
 #dots button,#dots button:hover,#dots button:active{width:46px;height:46px;padding:0;border-radius:50%;background:var(--c);border:3px solid #ffffff2e}
@@ -288,11 +292,12 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
 </dialog>
 <!-- Clothes rack: customize your character. game.js fills in the tabs and colors -->
 <dialog id="dress" aria-labelledby="dressT">
-  <header><h2 id="dressT">Customize</h2><button id="dressed" type="button">Done</button></header>
+  <header><h2 id="dressT">Customize</h2><button id="toBadges" type="button" aria-pressed="false" aria-label="Badges"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13 4.500 22l4-1.500L11 23l1-8 1 8 2.500-2.500 4 1.500L17 13z" fill="#ee3b45"/><circle cx="12" cy="9" r="8" fill="#ffc93c"/><path d="m12 4.200 1.450 2.950 3.250.480-2.350 2.300.550 3.230L12 11.630 9.100 13.160l.550-3.230L7.300 7.630l3.250-.480z" fill="#7a4300"/></svg><span>Badges</span></button><button id="dressed" type="button">Done</button></header>
   <div class="seg" id="tabs" role="group" aria-label="What to change"></div>
   <div class="seg" id="kinds" role="group" aria-label="Style"></div>
   <div id="dots" role="group" aria-label="Color"></div>
-  <div id="naming" hidden><p>Your name. Everyone can see it</p><div class="tag"><b id="myTag"></b><span id="myOg" class="og" hidden>OG</span><svg id="myTick" hidden viewBox="0 0 42 42" role="img" aria-label="Verified"><circle cx="21" cy="21" r="21" fill="#2f9bff"/><path d="M12 22l7 7 12-15" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="codeSays" role="status"></p>
+  <div id="badges" hidden><h3>Unlocked</h3><div id="haveB" class="shelfB" role="group" aria-label="Unlocked"></div><h3>Locked</h3><div id="lockB" class="shelfB" role="list" aria-label="Locked"></div></div>
+  <div id="naming" hidden><p>Your name. Everyone can see it</p><div class="tag"><b id="myTag"></b><span id="myBadge"></span></div><p id="codeSays" role="status"></p>
     <form id="fName"><div class="ask"><input id="newTag" type="text" aria-label="Your new name" placeholder="Type a name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="go" type="submit">Save</button></div></form>
     <button id="reroll" type="button">Random name</button> <button id="hasCode" type="button">I have a code</button>
     <form id="fCode" hidden><div class="ask"><input id="code" type="text" aria-label="Name code" placeholder="Code" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">OK</button></div></form></div>
@@ -320,15 +325,16 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261228-003623"></script>
-<script src="names.js?v=20261228-003623"></script>
-<script src="board.js?v=20261228-003623"></script>
-<script src="sound.js?v=20261228-003623"></script>
-<script src="themes.js?v=20261228-003623"></script>
-<script src="paddles.js?v=20261228-003623"></script>
-<script src="online.js?v=20261228-003623"></script>
-<script src="voice.js?v=20261228-003623"></script>
-<script src="game.js?v=20261228-003623"></script>
-<script src="update.js?v=20261228-003623"></script>
+<script src="match.js?v=20261228-041721"></script>
+<script src="names.js?v=20261228-041721"></script>
+<script src="badges.js?v=20261228-041721"></script>
+<script src="board.js?v=20261228-041721"></script>
+<script src="sound.js?v=20261228-041721"></script>
+<script src="themes.js?v=20261228-041721"></script>
+<script src="paddles.js?v=20261228-041721"></script>
+<script src="online.js?v=20261228-041721"></script>
+<script src="voice.js?v=20261228-041721"></script>
+<script src="game.js?v=20261228-041721"></script>
+<script src="update.js?v=20261228-041721"></script>
 </body>
 </html>

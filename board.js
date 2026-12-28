@@ -109,6 +109,15 @@ const board = window.claude?.use ? (() => {
   const named = (r, list) => !r.own && !!r.w && r.born < BAN_BEFORE && list.includes(r.w.toLowerCase().replace(/[ _-]+/g, ' '));
   const banned = r => bans.has(r.id) ? bans.get(r.id).on : BANNED.includes(r.id) || named(r, BAN_NAMES);
   const isOg = r => !r.own && (ogs.has(r.id) ? ogs.get(r.id).on : ![...ogs.values()].some(b => b.on) && named(r, OG_NAMES) && claims.fits(r.w, r.id));      // by name only until it's signed
+  // The badge a player shows. g: the one they picked, '' for none. Without a pick, the owner has the check mark and OGs have OG.
+  // #1 only shows while they're at the top, so it goes away by itself, and comes back if they do
+  const isFirst = d => { if (!d.id) return false; const r = rows.get(d.id); return !!r && onWall(r) && ![...rows.values()].some(o => o !== r && onWall(o) && rank(o, r) < 0); };
+  const badgeOf = d => {
+    const may = { check: () => !!d.own, og: () => isOg(d), first: () => isFirst(d) };
+    if (d.g === '' || (d.g && Object.hasOwn(BADGES, d.g) && (!may[d.g] || may[d.g]()))) return d.g;
+    return d.own ? 'check' : isOg(d) ? 'og' : '';
+  };
+  const picked = g => g === '' || (typeof g === 'string' && Object.hasOwn(BADGES, g)) ? g : undefined;
   // The answer is kept on the player's own phone (me.out2), so a new name doesn't lift it and it's known the moment the game opens
   const out = () => {
     if (me.own) return false;
@@ -171,6 +180,7 @@ const board = window.claude?.use ? (() => {
 
   // A typed name is signed together with the row's id and time, so nobody can stick a name on someone else
   const nameText = (id, t, w) => enc.encode(`pong-duels-name:${id}:${t}:${w}`);
+  const badgeText = (id, t, g) => enc.encode(`pong-duels-badge:${id}:${t}:${g}`);
   // A row travels as { k: public key, d: [pts, wins, draws, losses, a, b, n, born, t], s: signature, w: typed name, z: its signature, o: owner's stamp, if any }
   // The owner isn't on the wall. Their row still travels, so phones know to hide it and an older copy of it can't come back
   async function check(text, id) {
@@ -185,12 +195,14 @@ const board = window.claude?.use ? (() => {
     const own = typeof m.o === 'string' && await isOwner(m.o, id).catch(() => false);
     // A name that doesn't pass the filter is dropped, and the random one shows
     const w = typeof m.w === 'string' && names.check(m.w).name === m.w && await crypto.subtle.verify(SIGN, key, raw(m.z), nameText(id, t, m.w)).catch(() => false) ? m.w : undefined;
-    return { id, pts, wins, draws, losses, a, b, n, w, born, t, text, own };
+    const g = picked(m.g) !== undefined && await crypto.subtle.verify(SIGN, key, raw(m.h), badgeText(id, t, m.g)).catch(() => false) ? m.g : undefined;
+    return { id, pts, wins, draws, losses, a, b, n, w, g, born, t, text, own };
   }
-  const sorted = () => [...rows.values()].sort((x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t);
+  const rank = (x, y) => y.pts - x.pts || y.wins - x.wins || x.t - y.t, onWall = r => !r.own && !banned(r);
+  const sorted = () => [...rows.values()].sort(rank);
   const view = () => {
-    const all = sorted().filter(r => !r.own && !banned(r)), at = all.findIndex(r => r.id === me.id);
-    return { state: state === 'live' ? (links.size ? 'live' : all.length ? 'saved' : 'slow') : all.length ? 'saved' : state, top: all.slice(0, 5).map((r, i) => ({ ...r, rank: i + 1, me: i === at, name: nameOf(r), og: isOg(r) })), mine: at < 0 ? null : { ...all[at], rank: at + 1 } };
+    const all = sorted().filter(onWall), at = all.findIndex(r => r.id === me.id);
+    return { state: state === 'live' ? (links.size ? 'live' : all.length ? 'saved' : 'slow') : all.length ? 'saved' : state, top: all.slice(0, 5).map((r, i) => ({ ...r, rank: i + 1, me: i === at, name: nameOf(r), badge: badgeOf(r) })), mine: at < 0 ? null : { ...all[at], rank: at + 1 } };
   };
   const show = () => { clearTimeout(late); late = setTimeout(() => { put(SEEN, sorted().slice(0, KEEP).map(r => [r.id, r.text])); draw(view()); active.tell(); }, 250); };
   async function take(id, text) {
@@ -262,6 +274,7 @@ const board = window.claude?.use ? (() => {
     const m = { k: me.pub, d, s: b64(await crypto.subtle.sign(SIGN, key, enc.encode(JSON.stringify(d)))) }, w = !me.own && me.w;
     if (me.own) m.o = me.own;
     if (w) Object.assign(m, { w, z: b64(await crypto.subtle.sign(SIGN, key, nameText(me.id, d[8], w))) });
+    if (picked(me.g) !== undefined) Object.assign(m, { g: me.g, h: b64(await crypto.subtle.sign(SIGN, key, badgeText(me.id, d[8], me.g))) });
     me.row = JSON.stringify(m); put(KEY, me);
     await take(me.id, me.row); for (const ws of links.values()) publish(ws, me.id, me.row);
   }
@@ -285,6 +298,8 @@ const board = window.claude?.use ? (() => {
     }
     clearTimeout(timer); timer = setTimeout(() => { rooms.refresh(); queue(() => claims.tell().then(sign).catch(() => {})); }, 1200); return { name: nameOf(me) };
   }
+  // Puts on a badge, or '' for none
+  function wear(g) { me.g = g; put(KEY, me); clearTimeout(timer); timer = setTimeout(() => { rooms.refresh(); queue(() => claims.tell().then(sign).catch(() => {})); }, 1200); }
   // The owner's code. Resolves to true if it was right; from then on this phone plays under the owner's name
   const claim = code => queue(async () => {
     try {
@@ -299,21 +314,21 @@ const board = window.claude?.use ? (() => {
   // so repeating something the owner said in another room doesn't work
   const answer = q => enc.encode('pong-duels-hello:' + q);
   async function hello(q) {
-    const m = { d: [me.a, me.b, me.n], ...(me.w && !me.own && { w: me.w }) };
+    const m = { d: [me.a, me.b, me.n], ...(me.w && !me.own && { w: me.w }), g: me.g };
     if (typeof q === 'string' && q.length < 80) {
       await ready(); put(KEY, me); const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']);
       Object.assign(m, { k: me.pub, o: me.own, s: b64(await crypto.subtle.sign(SIGN, key, answer(q))) });
     }
     return m;
   }
-  // Reads a friend's answer: { name, own, og }, or null if it makes no sense
+  // Reads a friend's answer: { name, badge() }, or null if it makes no sense
   async function meet(m, q) {
     const [a, b, n] = Array.isArray(m.d) ? m.d : [];
     if (![a, b, n].every(Number.isSafeInteger) || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99) return null;
     const prove = async () => await crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']), raw(m.s), answer(q)) ? idOf(m.k) : null;
     const id = m.k && m.s ? await prove().catch(() => null) : null, own = !!id && !!m.o && await isOwner(m.o, id).catch(() => false);
-    const d = { id, a, b, n, own, w: typeof m.w === 'string' ? names.check(m.w).name : '', born: rows.get(id)?.born };
-    return { name: nameOf(d), own, og: isOg(d) };
+    const d = { id, a, b, n, own, w: typeof m.w === 'string' ? names.check(m.w).name : '', g: picked(m.g), born: rows.get(id)?.born };
+    return { name: nameOf(d), badge: () => badgeOf(d) };
   }
   /* ----- the list of open rooms -----
      A phone with an open room says so every 15 seconds: { k: public key, r: [time, full, a, b, n], x: the room's salt, w: typed name,
@@ -321,7 +336,6 @@ const board = window.claude?.use ? (() => {
   const rooms = (() => {
     const LIFE = 60000, all = new Map(); let mine = null, last = '', timer, changed = () => {};      // all: player id -> room
     const text = (r, x, w) => enc.encode('pong-duels-room:' + JSON.stringify([r, x, w || '']));
-    const look = d => ({ name: nameOf(d), og: isOg(d) });
     const tell = () => { for (const [id, r] of all) if (Date.now() - r.at > LIFE) all.delete(id); changed(); };
     setInterval(() => { if (all.size) tell(); }, 5000);
     async function say() {
@@ -330,7 +344,7 @@ const board = window.claude?.use ? (() => {
       await ready(); const r = [Date.now(), now.full ? 1 : 0, me.a, me.b, me.n], w = me.own ? undefined : me.w;
       const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']), s = b64(await crypto.subtle.sign(SIGN, key, text(r, now.salt, w)));
       if (mine !== now) return;
-      last = JSON.stringify({ k: me.pub, r, x: now.salt, w, o: me.own, s }); for (const ws of links.values()) publish(ws, me.id, last, LIST_TOPIC);
+      last = JSON.stringify({ k: me.pub, r, x: now.salt, w, o: me.own, g: me.g, s }); for (const ws of links.values()) publish(ws, me.id, last, LIST_TOPIC);
     }
     const hush = () => { clearTimeout(timer); last = ''; if (me.id) for (const ws of links.values()) publish(ws, me.id, '', LIST_TOPIC); };
     async function take(id, body, kept, ws) {
@@ -338,7 +352,7 @@ const board = window.claude?.use ? (() => {
       if (!body) { if (all.delete(id)) tell(); return; }
       try {
         if (body.length > 600 || (all.size > 300 && !all.has(id))) return;
-        const { k, r, x, w, o, s } = JSON.parse(body), now = Date.now();
+        const { k, r, x, w, o, g, s } = JSON.parse(body), now = Date.now();
         if (!Array.isArray(r) || r.length !== 5 || !r.every(v => Number.isSafeInteger(v) && v >= 0) || !/^[0-9a-z]{8,40}$/.test(x)) return;
         const [t, full, a, b, n] = r;
         if (kept && now - t > 36e5) { publish(ws, id, '', LIST_TOPIC); return; }        // left behind by a phone that never said goodbye
@@ -346,14 +360,14 @@ const board = window.claude?.use ? (() => {
         if (!await crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(k), EC, false, ['verify']), raw(s), text(r, x, w))) return;
         const own = typeof o === 'string' && await isOwner(o, id).catch(() => false);
         if (t <= all.get(id)?.t) return;
-        all.set(id, { id, salt: x, full: !!full, own, t, at: Date.now(), ...look({ id, a, b, n, own, w: typeof w === 'string' ? names.check(w).name : '', born: rows.get(id)?.born }) }); tell();
+        all.set(id, { id, salt: x, full: !!full, own, t, at: Date.now(), who: { id, a, b, n, own, w: typeof w === 'string' ? names.check(w).name : '', g: picked(g) } }); tell();
       } catch {}
     }
     return {
       take, drop(id) { if (bans.get(id)?.on && all.delete(id)) tell(); }, linked(ws) { if (ws && last) publish(ws, me.id, last, LIST_TOPIC); changed(); }, refresh: () => say().catch(() => {}),
       open(salt, full) { mine = { salt, full }; say().catch(() => {}); }, close() { if (mine) { mine = null; hush(); } },
       away(on) { if (mine) on ? hush() : say().catch(() => {}); },
-      list: () => [...all.values()].sort((p, q) => p.full - q.full || p.name.localeCompare(q.name)), get: id => all.get(id),
+      list: () => [...all.values()].map(r => { const d = { ...r.who, born: rows.get(r.id)?.born }; return { ...r, name: nameOf(d), badge: badgeOf(d) }; }).sort((p, q) => p.full - q.full || p.name.localeCompare(q.name)), get: id => all.get(id),
       live: () => links.size > 0, waiting: () => state === 'wait', onChange(f) { changed = f; }
     };
   })();
@@ -399,5 +413,5 @@ const board = window.claude?.use ? (() => {
     for (const url of SERVERS) link(url);
   }
   was = out();
-  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

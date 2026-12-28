@@ -259,13 +259,13 @@ function build() {
         const y = 224 + i * 80;
         if (r.me) { x.fillStyle = '#6b1c22'; x.beginPath(); x.roundRect(22, y - 37, 1106, 74, 18); x.fill(); }
         put(r.rank, 72, y + 2, '56px ' + title, ['#ffd257', '#dfe3ea', '#e59a5b'][i] || '#cfa9a6', 'center');
-        x.font = text; const name = fit(r.name, r.og ? 510 : 610); put(name, 128, y + 2, text, '#fff'); if (r.og) badge(x, 128 + x.measureText(name).width + 18, y, 48); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
+        x.font = text; const name = fit(r.name, r.badge ? 510 : 610); put(name, 128, y + 2, text, '#fff'); if (r.badge) drawBadge(x, r.badge, 128 + x.measureText(name).width + 18, y, 48); put(r.wins, 900, y + 2, text, '#f3dcd9', 'right'); put(r.pts, 1106, y + 2, '56px ' + title, '#fff', 'right');
       });
       if (v.mine && v.mine.rank > 5) put(`You're #${v.mine.rank} with ${v.mine.pts}`, 575, 640, '800 34px Nunito, system-ui, sans-serif', '#ffd257', 'center');
     }
     boardTex.needsUpdate = true;
   };
-  board.onChange(paintBoard);
+  board.onChange(v => { paintBoard(v); badgesChanged(); });
   Promise.all(['82px "Lilita One"', '800 46px Nunito'].map(f => document.fonts?.load(f))).then(() => paintBoard(shown), () => {});
 
   /* ----- mirror on the TV wall, to the right of the TV ----- */
@@ -532,11 +532,6 @@ function makePaddle() {
   return g;
 }
 
-// Blue check mark: only the owner gets it
-function tick(x, cx, cy) {
-  x.fillStyle = '#2f9bff'; x.beginPath(); x.arc(cx, cy, 21, 0, 7); x.fill();
-  x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - 9, cy + 1); x.lineTo(cx - 2, cy + 8); x.lineTo(cx + 10, cy - 7); x.stroke();
-}
 /* ---------- name tags ---------- */
 // Floats over a player's head and always faces whoever is looking. Hidden until it has a name
 const tags = [];
@@ -576,22 +571,17 @@ function makeFire(renderer) {
   }
   return { points, step, reset(on) { age.fill(1); going = false; points.visible = on; g.attributes.age.needsUpdate = true; } };
 }
-// The gold OG badge, h pixels high with its left edge at x0. Returns how wide it is
-function badge(x, x0, cy, h) {
-  const w = h * 1.5; x.save(); x.fillStyle = '#ffc93c'; x.beginPath(); x.roundRect(x0, cy - h / 2, w, h, h * .28); x.fill();
-  x.fillStyle = '#4a2600'; x.font = `${h * .7 | 0}px "Lilita One", "Arial Black", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('OG', x0 + w / 2, cy + h * .05); x.restore(); return w;
-}
 function makeTag() {
   const cv = document.createElement('canvas'); cv.width = 640; cv.height = 80;
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
-  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', own = false, mic = 0, og = false;      // mic: 1 on, 2 talking
+  s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', badge = '', mic = 0;      // mic: 1 on, 2 talking
   const write = () => {
     const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
-    const wide = x.measureText(name).width; const most = og ? 450 : 490; if (wide > most) x.font = `800 ${46 * most / wide | 0}px Nunito, system-ui, sans-serif`;
-    const t = x.measureText(name).width, w = t + (own ? 54 : 0) + (og ? 84 : 0) + (mic ? 44 : 0), left = 320 - w / 2;
+    const wide = x.measureText(name).width; const most = 520 - (badge ? 70 : 0); if (wide > most) x.font = `800 ${46 * most / wide | 0}px Nunito, system-ui, sans-serif`;
+    const t = x.measureText(name).width, w = t + (badge ? 12 + badgeWidth(badge, 44) : 0) + (mic ? 44 : 0), left = 320 - w / 2;
     x.fillStyle = 'rgba(32,11,14,.8)'; x.beginPath(); x.roundRect(left - 26, 4, w + 52, 72, 36); x.fill();
-    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (own) tick(x, left + t + 33, 40); if (og) badge(x, left + t + 14, 40, 44);
+    x.fillStyle = '#fff'; x.fillText(name, left, 43); if (badge) drawBadge(x, badge, left + t + 12, 40, 44);
     if (mic) {
       const c = left + w - 14; x.fillStyle = x.strokeStyle = mic > 1 ? '#5be37d' : '#cfa9a6'; x.lineWidth = 5; x.lineCap = 'round';
       x.beginPath(); x.roundRect(c - 8, 16, 16, 28, 8); x.fill(); x.beginPath(); x.arc(c, 36, 15, 0, Math.PI); x.moveTo(c, 51); x.lineTo(c, 60); x.stroke();
@@ -601,7 +591,7 @@ function makeTag() {
   document.fonts?.load('800 46px Nunito').then(() => name && write(), () => {});
   const tag = {
     sprite: s,
-    set(n, o = false, m = 0, g = false) { s.visible = !!n; if (n && (n !== name || o !== own || m !== mic || g !== og)) { name = n; own = o; mic = m; og = g; write(); } },
+    set(n, b = '', m = 0) { s.visible = !!n; if (n && (n !== name || b !== badge || m !== mic)) { name = n; badge = b; mic = m; write(); } },
     // Grows a little with distance, so it can be read from across the room
     size(d) { const k = Math.max(1, d / 2.4) * .16; s.scale.set(k * 8, k, 1); },
     flip(on) { map.repeat.x = on ? -1 : 1; map.offset.x = on ? 1 : 0; }      // the mirror swaps left and right, so this keeps names readable in it
@@ -966,7 +956,7 @@ function draw() {
 }
 /* ---------- a friend in your basement ---------- */
 // Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', own: false, og: false, q: '', asked: null, theme: '' };      // theme: the room's, which both of you see. q: what we asked them, asked: what they asked us
+const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', badge: () => '', q: '', asked: null, theme: '' };      // theme: the room's, which both of you see. q: what we asked them, asked: what they asked us
 function movePal(dt) {
   const f = world.friend;
   if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
@@ -1000,8 +990,8 @@ function dress() {
 function nameTags() {
   if (!world) return;
   const v = voice.now(), level = (on, talk) => on ? talk ? 2 : 1 : 0;
-  if (board.name) world.player.tag.set(set.names && board.name(), board.owner(), level(v.mic, v.talking), board.og());
-  world.friend.tag.set(set.names && pal.name, pal.own, level(v.them.mic, v.them.talk), pal.og);
+  if (board.name) world.player.tag.set(set.names && board.name(), board.badge(), level(v.mic, v.talking));
+  world.friend.tag.set(set.names && pal.name, pal.badge(), level(v.them.mic, v.them.talk));
 }
 // Your basement's theme. In a room both players see the same one: the host's, until either of you picks another
 const THEME_KEY = 'pong-duels-theme'; let myTheme = THEMES[0].id;
@@ -1029,7 +1019,7 @@ function startDuo(ask) {
   startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
 }
 online.onIn = host => {
-  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', own: false, og: false, q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, theme: host ? myTheme : '' });
+  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', badge: () => '', q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, theme: host ? myTheme : '' });
   if (host) online.send({ t: 'theme', id: myTheme });
   dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
   lobby(true); voice.start(host);
@@ -1115,7 +1105,7 @@ const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE 
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
 const GOALS = [5, 10, 15], KEY = 'pong-duels-record';
 // d: draws from when matches were timed. bestTo: best score for each goal
-let rec = { w: 0, d: 0, l: 0, online: 0, bestTo: [null, null, null] };
+let rec = { w: 0, d: 0, l: 0, online: 0, extreme: 0, bestTo: [null, null, null] };
 try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) rec = { ...rec, ...r }; } catch {}
 const num = (n, w) => `${n} ${w[n === 1 ? 0 : 1]}`;
 // Your level comes from all your wins, bot and online. Level 2 takes 1 win, level 3 takes 2 more, level 4 takes 3 more, and so on
@@ -1185,7 +1175,7 @@ function finish() {
     if (won) { rec.online++; save(); } sayLevel(before); payOut(matchCoins(you, won, null, target));
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
-  rec[won ? 'w' : 'l']++;
+  rec[won ? 'w' : 'l']++; if (won && LEVELS[level].name === 'Extreme') rec.extreme++;
   const b = rec.bestTo[goal], best = !b || you - bot > b[0] - b[1];
   if (best) rec.bestTo[goal] = [you, bot];
   save(); sayLevel(before); payOut(matchCoins(you, won, level, target)); showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
@@ -1378,7 +1368,7 @@ function wearing(k) {                         // what's on now, also when it has
   const top = style.shirt ?? (pal.on && !pal.host ? 1 : 0); return top;
 }
 function showTab(name) {
-  tab = name; const [k, colors = [], k2, kinds] = TABS[name];
+  tab = name; $('badges').hidden = true; $('dots').hidden = false; $('toBadges').setAttribute('aria-pressed', false); const [k, colors = [], k2, kinds] = TABS[name];
   $('naming').hidden = name !== 'Name'; if (name === 'Name') showName();
   const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
   const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); saveStyle(); dress(); online.send({ t: 'style', style }); };
@@ -1387,17 +1377,41 @@ function showTab(name) {
   $('kinds').replaceChildren(...(kinds || []).map((t, i) => { const b = button(style[k2] === i, set(k2, i, $('kinds'))); b.textContent = t; return b; }));
   $('dots').replaceChildren(...colors.map(([c, label], i) => { const b = button(wearing(k) === i, set(k, i, $('dots'))); b.style.setProperty('--c', c); b.setAttribute('aria-label', label); return b; }));
 }
+// Which badges this player has. #1 leaves again when they lose the spot
+const HAVE = { check: () => board.owner(), og: () => board.og(), first: () => board.first(), slayer: () => rec.extreme > 0, duel: () => rec.online >= 5, star: () => myLevel().n >= 5, rich: () => PADDLES.every((p, i) => wallet.owns(i)) };
+let badgesDrawn = '';
+function showBadges() {
+  $('naming').hidden = $('kinds').hidden = $('dots').hidden = true; $('badges').hidden = false; $('toBadges').setAttribute('aria-pressed', true);
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', false);
+  const on = board.badge(), ids = Object.keys(BADGES).filter(id => id !== 'check' || board.owner()), have = ids.filter(id => HAVE[id]());       // nobody else sees the owner's check mark in here
+  badgesDrawn = on + have;
+  const tile = (id, el, says) => { const t = document.createElement(el), s = document.createElement('small'); s.textContent = says; t.append(badgeImg(id, 30), BADGES[id].name, s); return t; };
+  $('haveB').replaceChildren(...have.map(id => {
+    const b = tile(id, 'button', on === id ? 'Wearing' : 'Tap to wear'); b.type = 'button'; b.setAttribute('aria-pressed', on === id);
+    b.addEventListener('click', () => { board.wear(board.badge() === id ? '' : id); showBadges(); nameTags(); sayName(); }); return b;
+  }));
+  if (!have.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'None yet. Unlock one below!'; $('haveB').append(p); }
+  $('lockB').replaceChildren(...ids.filter(id => !have.includes(id)).map(id => { const t = tile(id, 'div', BADGES[id].how); t.setAttribute('role', 'listitem'); return t; }));
+}
+function myBadge() { const id = board.badge(); $('myBadge').replaceChildren(...(id ? [badgeImg(id, 26)] : [])); }
+// The leaderboard or an OG badge changed: that can change who wears what
+function badgesChanged() {
+  if (!board.badge) return;
+  nameTags(); if (!$('naming').hidden) myBadge();
+  if (!$('badges').hidden && badgesDrawn !== board.badge() + Object.keys(HAVE).filter(id => HAVE[id]())) showBadges();
+}
+if (board.badge) $('toBadges').addEventListener('click', showBadges); else $('toBadges').hidden = true;      // only where the leaderboard gives out names
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
 // The owner's name is fixed, so there is nothing to roll or type once it's on
-function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); $('myTick').toggleAttribute('hidden', !board.owner()); $('myOg').hidden = !board.og(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); myBadge(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
 $('hasCode').addEventListener('click', () => { $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
   $('codeSays').textContent = 'Checking...';
   if (await board.claim($('code').value)) { $('code').value = ''; $('code').blur(); showName(); dress(); sayName(); } else $('codeSays').textContent = "That code didn't work";
 });
-const renamed = r => { $('codeSays').textContent = r.error || ''; if (r.error) return false; $('myTag').textContent = r.name; $('myOg').hidden = !board.og(); dress(); sayName(); return true; };
+const renamed = r => { $('codeSays').textContent = r.error || ''; if (r.error) return false; $('myTag').textContent = r.name; myBadge(); dress(); sayName(); return true; };
 $('reroll').addEventListener('click', () => renamed(board.rename()));
 $('fName').addEventListener('submit', e => { e.preventDefault(); if ($('newTag').value.trim() && renamed(board.rename($('newTag').value))) { $('newTag').value = ''; $('newTag').blur(); $('codeSays').textContent = 'Saved!'; } });
 $('dressed').addEventListener('click', () => $('dress').close());
@@ -1519,7 +1533,7 @@ $('hush').addEventListener('click', () => { voice.mute(); world.renderer.domElem
 let lostName = '';
 const sayLost = () => { if (lostName && playing && !match) { hint(lostName, 5000); lostName = ''; } };
 board.onLost?.((old, now) => { lostName = `Someone already had the name ${old}. You're ${now} now`; showName(); dress(); sayName(); sayLost(); });
-board.onMe?.(() => { dress(); sayName(); });
+board.onMe?.(() => { dress(); sayName(); badgesChanged(); });
 // Banned players get a sign instead of the game. Reloading ends whatever they were in the middle of: match, room and mic
 document.body.classList.toggle('banned', !!board.banned?.()); board.onBan?.(() => location.reload());
 board.connect();

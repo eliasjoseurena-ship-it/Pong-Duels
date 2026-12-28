@@ -104,18 +104,17 @@ window.pongOnline = online;
 
   /* ----- the list ----- */
   let pick = null, drawn = '';                            // pick: the room you're typing a password for
-  const TICK = '<svg viewBox="0 0 42 42" role="img" aria-label="Verified"><circle cx="21" cy="21" r="21" fill="#2f9bff"/><path d="M12 22l7 7 12-15" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const bare = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   function paint() {
     if (!rooms) return;
     const all = rooms.list(), q = bare($('name').value), some = all.filter(r => bare(r.name).includes(q));
     $('noRooms').textContent = some.length ? '' : all.length ? 'No room with that name.' : rooms.live() ? 'No rooms open right now. Make one!' : rooms.waiting() ? 'Looking for rooms\u2026' : "Can't reach the room list. Check your connection.";
-    const now = JSON.stringify(some.map(r => [r.id, r.name, r.full, r.own, r.og])); if (now === drawn) return;      // so a tap is never lost to a redraw
+    const now = JSON.stringify(some.map(r => [r.id, r.name, r.full, r.badge])); if (now === drawn) return;      // so a tap is never lost to a redraw
     drawn = now; const at = $('rooms').scrollTop;
     $('rooms').replaceChildren(...some.map(r => {
       const b = document.createElement('button'), name = document.createElement('span'), go = document.createElement('i'), row = document.createElement('div');
       b.type = 'button'; b.disabled = r.full; name.textContent = r.name; go.textContent = r.full ? 'Full' : 'Join'; row.setAttribute('role', 'listitem');
-      b.append(name); if (r.own) b.insertAdjacentHTML('beforeend', TICK); if (r.og) b.insertAdjacentHTML('beforeend', '<span class="og">OG</span>'); b.append(go); row.append(b);
+      b.append(name); if (r.badge) b.append(badgeImg(r.badge, 22)); b.append(go); row.append(b);
       b.addEventListener('click', () => { pick = r; $('found').textContent = r.name; $('pass').value = ''; show('pass'); say(); $('pass').focus(); });
       return row;
     }));
