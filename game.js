@@ -23,7 +23,7 @@ const REACH = .4, BACK = .18;                // looking down: how far your legs 
 let room = 1;                               // 1: free floor ahead. Lower: up against something, so the feet pull in instead of going through it
 // The stands behind the left wall, open while you're in an online room. Two rows, level with the match table. SEATS: x, floor height, z
 const STANDS = { z0: TABLE.z - 2.4, z1: L / 2, rows: [[-W / 2 - .5, .18], [-W / 2 - 1.32, .48]] };
-const SEATS = STANDS.rows.flatMap(([x, y]) => [-2, -1, 0, 1, 2].map(i => ({ x, y, z: TABLE.z + i * .84 })));
+const SEATS = STANDS.rows.flatMap(([x, y]) => [-1, 1].map(i => ({ x, y, z: TABLE.z + i * .62 })));
 let seat = -1, settled = false;             // seat: where you're sitting, -1 when you're up. settled: the walk keys were let go since you sat down
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
@@ -117,7 +117,7 @@ function build() {
   box(W, H, T, wall, 0, H / 2, -L / 2 - T / 2, false);
   box(W, H, T, wall, 0, H / 2, L / 2 + T / 2, false);
   // The left wall is in two parts: the one next to the match table opens up to the stands
-  const { z0, z1 } = STANDS, midZ = (z0 + z1) / 2, wideZ = z1 - z0, shut = new THREE.Group(), stands = new THREE.Group(); scene.add(shut, stands); stands.visible = false;
+  const { z0, z1 } = STANDS, midZ = (z0 + z1) / 2, wideZ = z1 - z0, pillows = std({ color: THEMES[0].bulb }), shut = new THREE.Group(), stands = new THREE.Group(); scene.add(shut, stands); stands.visible = false;
   box(T, H, z0 + L / 2, wall, -W / 2 - T / 2, H / 2, (z0 - L / 2) / 2, false); shut.add(box(T, H, wideZ, wall, -W / 2 - T / 2, H / 2, midZ, false));
   box(T, H, L, wall, W / 2 + T / 2, H / 2, 0, false);
   box(SOFFIT_W, H - SOFFIT_H, L, ceil, -W / 2 + SOFFIT_W / 2, (H + SOFFIT_H) / 2, 0);
@@ -217,13 +217,18 @@ function build() {
     const step = std({ color: '#5a3a26' }), [[, low], [, high]] = STANDS.rows, edge = x0 - .86;
     own(deep, low, wideZ, step, xm, low / 2, midZ); own(deep - .86, high - low, wideZ, step, (edge + x0 - deep) / 2, (low + high) / 2, midZ);
     for (const [x, y] of [[x0, low], [edge, high]]) { own(.03, .02, wideZ, trim, x - .015, y - .005, midZ, false); own(.012, .018, wideZ, lit, x + .002, y - .045, midZ, false); }      // lit edges, in the theme's color
-    // Red seats, all drawn in one go
+    // Four seats made of pillows: two stacked and one to lean on, in the theme's color. All drawn in one go
     const many = (geo, mat, dx, dy) => {
       const m = new THREE.InstancedMesh(geo, mat, SEATS.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; stands.add(m);
       SEATS.forEach((p, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x + dx, p.y + dy, p.z)));
     };
-    const plastic = std({ color: '#b81c26' }), leg = std({ color: '#26282c' }), shell = new THREE.BoxGeometry(.05, .4, .5); shell.applyMatrix4(new THREE.Matrix4().makeRotationZ(.12));
-    many(new THREE.BoxGeometry(.42, .05, .52), plastic, 0, .375); many(shell, plastic, -.22, .6); many(new THREE.BoxGeometry(.3, .35, .06), leg, 0, .175);
+    const pillow = (w, h, d) => {               // a ball pulled out into four soft corners
+      const g = new THREE.SphereGeometry(1, 40, 24), p = g.attributes.position, out = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = Math.hypot(x, z) || 1, a = out(x / m, .55), b = out(z / m, .55), wide = Math.min(1, m) ** .6; p.setXYZ(i, a * wide * w / 2, out(y, .8) * h / 2, b * wide * d / 2); }
+      g.computeVertexNormals(); return g;
+    };
+    const flat = pillow(.54, .24, .6), tall = pillow(.52, .2, .58); tall.applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 + .1));
+    many(flat, pillows, 0, .11); many(flat, pillows, .01, .295); many(tall, pillows, -.29, .6);
   }
 
   /* ----- TV wall ----- */
@@ -472,7 +477,7 @@ function build() {
   /* ----- themes: the color of the walls and the lights. Everything else stays the same ----- */
   const setTheme = id => {
     const t = THEMES.find(v => v.id === id) || THEMES[0], cozy = t === THEMES[0], c = new THREE.Color();
-    wall.color.set(t.wall); lit.color.set(t.lit); hemi.color.set(t.sky); hemi.groundColor.set(t.ground);
+    wall.color.set(t.wall); pillows.color.set(t.bulb); lit.color.set(t.lit); hemi.color.set(t.sky); hemi.groundColor.set(t.ground);
     for (const s of pots) s.color.set(t.light);
     lamp.color.set(t.lamp); shade.material.color.set(t.shade); tvGlow.color.set(cozy ? '#ff9a6a' : t.light);
     paintGlow(cozy ? warm : ['255,255,255', '255,255,255', '255,255,255']); glowTex.needsUpdate = true;

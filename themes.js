@@ -1,5 +1,5 @@
-/* The color themes in the TV's catalog: the walls and the lights, nothing else. To add one, copy a line and give it a new id: friends' phones find it by that id.
-   wall: paint. light: ceiling lights. sky and ground: the soft light all around. lamp and shade: the standing lamp. bulb: string lights and glows. lit: the lamps in the ceiling */
+/* The color themes in the TV's catalog: the walls, the lights and the pillows in the stands, nothing else. To add one, copy a line and give it a new id: friends' phones find it by that id.
+   wall: paint. light: ceiling lights. sky and ground: the soft light all around. lamp and shade: the standing lamp. bulb: string lights, glows and pillows. lit: the lamps in the ceiling */
 const THEMES = [
   { id: 'cozy', name: 'Cozy', wall: '#bab7b2', light: '#ffb84d', sky: '#ffdcae', ground: '#b98a5c', lamp: '#ffa83c', shade: '#ffc66b', bulb: '#ffc861', lit: '#ffe0a0' },
   { id: 'red', name: 'Red', wall: '#c23a3a', light: '#ff8f7a', sky: '#ffc2b5', ground: '#a8605a', lamp: '#ff4a3c', shade: '#ff7a66', bulb: '#ff4a3c', lit: '#ffc4b8' },
