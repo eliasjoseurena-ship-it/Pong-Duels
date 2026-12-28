@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261228-224542">
+<meta name="version" content="20261228-230727">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -83,7 +83,17 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .ask input{flex:1;min-width:0;height:52px;padding:0 18px;border:3px solid transparent;border-radius:18px;background:#200b0e;color:#fff;font:800 20px/1 Nunito,system-ui,sans-serif;-webkit-user-select:text;user-select:text;outline:0}
 .ask input:focus{border-color:#ee3b45}.ask input::placeholder{color:#b98f8c;opacity:1}
 .ask .go,.ask .go:hover,.ask .go:active{width:auto;min-height:52px;padding:0 26px;font-size:19px}
-#net #netMsg:empty{min-height:0;margin:0}#net .duo{display:flex;gap:10px}#net #noPass:disabled{opacity:.55}#rooms em{margin-left:auto;font-style:normal;font-size:15px;color:#cfa9a6}#rooms em+small{margin-left:6px}#net .go:disabled{opacity:.55;cursor:default}
+#net #netMsg:empty{min-height:0;margin:0}#guests{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}#guests:empty{display:none}#guests div{display:flex;align-items:center;gap:6px;min-width:0;padding:4px 4px 4px 14px;border-radius:16px;background:#200b0e;color:#fff}#guests span{min-width:0;font-size:15px;line-height:1.15;overflow-wrap:anywhere}#guests button,#guests button:hover,#guests button:active{flex:none;margin-left:auto;min-height:44px;padding:0 13px;border-radius:13px;background:#4a1c22;color:#fff;font-size:15px}#guests button.sure{background:#ee3b45}
+/* Loading screen: a ball going back and forth between two paddles */
+#loading{inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;max-block-size:none;padding:0;border-radius:0;background:radial-gradient(circle at 50% 42%,#e8323b,#b30f18 75%)}
+#loading[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}#loading h2{color:#fff;text-transform:none;font-size:clamp(28px,8vh,44px)}
+.rally{position:relative;width:230px;height:96px}.rally i{position:absolute;top:8px;left:0;width:46px;height:52px;border-radius:50% 50% 44% 44%;background:#2a0f13;animation:hitL 1.1s infinite}.rally i:last-child{left:auto;right:0;animation-name:hitR}
+.rally i::after{content:"";position:absolute;left:17px;top:48px;width:12px;height:30px;border-radius:0 0 6px 6px;background:#c98b4e}
+.rally b{position:absolute;left:52px;top:26px;width:18px;height:18px;border-radius:50%;background:#fff6e2;animation:ballX .55s linear infinite alternate,ballY .275s ease-out infinite alternate}
+@keyframes ballX{to{transform:translateX(108px)}}@keyframes ballY{from{top:34px}to{top:2px}}
+@keyframes hitL{0%,100%{transform:rotate(14deg)}12%,80%{transform:rotate(-8deg)}}@keyframes hitR{50%{transform:rotate(-14deg)}30%,62%{transform:rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.rally *{animation-duration:4s!important}}
+#net .duo{display:flex;gap:10px}#net #noPass:disabled{opacity:.55}#rooms em{margin-left:auto;font-style:normal;font-size:15px;color:#cfa9a6}#rooms em+small{margin-left:6px}#net .go:disabled{opacity:.55;cursor:default}
 #net .alt,#net .alt:hover,#net .alt:active{min-height:46px;margin-top:12px;padding:0 20px;border-radius:23px;background:#200b0e;color:#fff;font-size:17px}
 #netMsg{min-height:1.3em;font-size:16px}#netMsg.bad{color:#ffb35c}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -253,7 +263,7 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
     <section>
       <div class="row"><h3>Play to</h3><span id="best">No best yet</span></div>
       <div class="seg" id="goal" role="group" aria-label="Play to">
-        <button type="button" aria-pressed="false">First to 5</button><button type="button" aria-pressed="true">First to 10</button><button type="button" aria-pressed="false">First to 15</button>
+        <button type="button" aria-pressed="false">First to 3</button><button type="button" aria-pressed="false">First to 5</button><button type="button" aria-pressed="true">First to 10</button><button type="button" aria-pressed="false">First to 15</button><button type="button" aria-pressed="false">First to 20</button><button type="button" aria-pressed="false">First to 25</button>
       </div>
       <p id="record">Record: 0 wins · 0 losses</p>
     </section>
@@ -291,7 +301,7 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <div data-step="host" hidden>
     <div class="pair"><div>Room name<b id="myName"></b></div><div>Password<b id="myPass"></b></div></div>
     <p><span id="tellPass"></span> Up to 4 can play.</p>
-    <p class="crowd"></p>
+    <div id="guests" role="list" aria-label="Players in your room"></div>
     <button class="alt home" type="button">Close room</button>
   </div>
   <div data-step="in" hidden>
@@ -302,6 +312,11 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   </div>
   <div data-step="none" hidden><p>Online rooms only work on the game's own link, not in this version.</p></div>
   <p id="netMsg" role="status"></p>
+</dialog>
+<!-- While your room is being made -->
+<dialog id="loading" aria-labelledby="loadT">
+  <div class="rally" aria-hidden="true"><i></i><b></b><i></i></div>
+  <h2 id="loadT">Making your room</h2>
 </dialog>
 <!-- Three or more in the room: pick who to play. game.js fills in the names -->
 <dialog id="vs" aria-labelledby="vsT">
@@ -352,17 +367,17 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261228-224542"></script>
-<script src="keep.js?v=20261228-224542"></script>
-<script src="names.js?v=20261228-224542"></script>
-<script src="badges.js?v=20261228-224542"></script>
-<script src="board.js?v=20261228-224542"></script>
-<script src="sound.js?v=20261228-224542"></script>
-<script src="themes.js?v=20261228-224542"></script>
-<script src="paddles.js?v=20261228-224542"></script>
-<script src="online.js?v=20261228-224542"></script>
-<script src="voice.js?v=20261228-224542"></script>
-<script src="game.js?v=20261228-224542"></script>
-<script src="update.js?v=20261228-224542"></script>
+<script src="match.js?v=20261228-230727"></script>
+<script src="keep.js?v=20261228-230727"></script>
+<script src="names.js?v=20261228-230727"></script>
+<script src="badges.js?v=20261228-230727"></script>
+<script src="board.js?v=20261228-230727"></script>
+<script src="sound.js?v=20261228-230727"></script>
+<script src="themes.js?v=20261228-230727"></script>
+<script src="paddles.js?v=20261228-230727"></script>
+<script src="online.js?v=20261228-230727"></script>
+<script src="voice.js?v=20261228-230727"></script>
+<script src="game.js?v=20261228-230727"></script>
+<script src="update.js?v=20261228-230727"></script>
 </body>
 </html>

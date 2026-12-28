@@ -1063,7 +1063,18 @@ function nameTags() {
   const v = voice.now(), level = (on, talk) => on ? talk ? 2 : 1 : 0;
   if (board.name) world.player.tag.set(set.names && board.name(), board.badge(), level(v.mic, v.talking));
   for (const p of pals.values()) { const t = voice.of(p.id); figure(p).tag.set(set.names && p.name, p.badge(), level(t.mic, t.talk)); }
-  const names = [...pals.values()].map(who); online.crowd?.(names.length ? `In here with you: ${names.join(', ')} (${names.length + 1}/${online.MAX})` : '');
+  showGuests(); const names = [...pals.values()].map(who); online.crowd?.(names.length ? `In here with you: ${names.join(', ')} (${names.length + 1}/${online.MAX})` : '');
+}
+// Who's in your room, on the Online panel, with a Kick button for each. Only for the one who made it
+let kickSure = null, kickTimer, guestsNow = '';
+function showGuests() {
+  const all = lob.host ? [...pals.values()] : [], now = JSON.stringify([kickSure, ...all.map(p => [p.id, who(p), p.badge()])]); if (now === guestsNow) return; guestsNow = now;
+  $('guests').replaceChildren(...all.map(p => {
+    const row = document.createElement('div'), name = document.createElement('span'), b = document.createElement('button'), ask = kickSure === p.q; row.setAttribute('role', 'listitem'); name.textContent = who(p);
+    b.type = 'button'; b.textContent = ask ? 'Sure?' : 'Kick'; b.classList.toggle('sure', ask); b.setAttribute('aria-label', `${b.textContent} ${who(p)}`);
+    b.addEventListener('click', () => { clearTimeout(kickTimer); if (ask) { kickSure = null; online.kick(p.id); } else { kickSure = p.q; kickTimer = setTimeout(() => { kickSure = null; showGuests(); }, 3000); showGuests(); } });
+    row.append(name); if (p.badge()) row.append(badgeImg(p.badge(), 20)); row.append(b); return row;
+  }));
 }
 // Your basement's theme. In a room everyone sees the same one: the host's, until someone picks another
 const THEME_KEY = 'pong-duels-theme'; let myTheme = THEMES[0].id;
@@ -1172,16 +1183,16 @@ function goodbye(p) {
   if (match?.remote && rival === p) { if (match.phase === 'over') $('again').hidden = true; else endMatch(); }
   if (atTable(p.id)) freeTable(table.n);
 }
-online.onLeave = id => {
+online.onLeave = (id, kicked) => {
   const p = pals.get(id); if (!p) return;
-  goodbye(p); call(`${who(p)} left`, 1600); if (!pals.size) lobby(false); dress();
+  goodbye(p); call(`${who(p)} ${kicked ? 'got kicked' : 'left'}`, 1600); if (!pals.size) lobby(false); dress();
   if ($('vs').open) { if (pals.size) showVs(); else $('vs').close(); }
 };
 online.onClose = lost => {
-  const host = pals.get(0); lob.on = false; for (const p of [...pals.values()]) goodbye(p);
+  const host = pals.get(0); lob.on = lob.host = false; for (const p of [...pals.values()]) goodbye(p);
   if ($('vs').open) $('vs').close();
   if (table) freeTable(table.n); if (seat >= 0) standUp(); world?.openStands(false); lobby(false); lob.theme = ''; showTheme(); dress();
-  if (lost && host) call(`${who(host)} left`, 1600);
+  if (lost === 'kicked') call('You got kicked from the room', 2500); else if (lost && host) call(`${who(host)} left`, 1600);
 };
 online.onData = (id, m) => {
   const p = pals.get(id); if (!m || !p) return;
@@ -1268,8 +1279,8 @@ function frame(now) {
 let match = null, big = 1, hits = 0, swing = 0, botSwing = 0, camX = 0, callTimer;
 const pad = { id: null, x: 0, y: 0, t: 0, moved: 0, up: 0 }, tmp = window.THREE ? new THREE.Vector3() : null;
 const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
-const GOALS = [5, 10, 15], KEY = 'pong-duels-record';
-// d: draws from when matches were timed. bestTo: best score for each goal
+const GOALS = [3, 5, 10, 15, 20, 25], SLOT = [3, 0, 1, 2, 4, 5], KEY = 'pong-duels-record';
+// d: draws from when matches were timed. bestTo: best score for each goal, at the place SLOT gives (5, 10 and 15 came first)
 let rec = { w: 0, d: 0, l: 0, online: 0, extreme: 0, bestTo: [null, null, null] };
 try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) rec = { ...rec, ...r }; } catch {}
 const num = (n, w) => `${n} ${w[n === 1 ? 0 : 1]}`;
@@ -1286,7 +1297,7 @@ function sayLevel(before) {
   $('overLvl').textContent = n > before ? `Level up! You're lvl ${n}` : `Lvl ${n}. ${left} more ${left === 1 ? 'win' : 'wins'} to lvl ${n + 1}`; $('overLvl').classList.toggle('up', n > before);
 }
 function showRecord() {
-  const b = rec.bestTo[choice.goal];
+  const b = rec.bestTo[SLOT[choice.goal]];
   $('best').textContent = b ? `Best: ${b[0]}\u2013${b[1]}` : 'No best yet';
   $('record').textContent = `Record: ${num(rec.w, ['win', 'wins'])} \u00b7 ${rec.d ? `${num(rec.d, ['draw', 'draws'])} \u00b7 ` : ''}${num(rec.l, ['loss', 'losses'])}`;
 }
@@ -1342,8 +1353,8 @@ function finish() {
     $('call').classList.remove('on'); $('over').showModal(); return;
   }
   rec[won ? 'w' : 'l']++; if (won && LEVELS[level].name === 'Extreme') rec.extreme++;
-  const b = rec.bestTo[goal], best = !b || you - bot > b[0] - b[1];
-  if (best) rec.bestTo[goal] = [you, bot];
+  const b = rec.bestTo[SLOT[goal]], best = !b || you - bot > b[0] - b[1];
+  if (best) rec.bestTo[SLOT[goal]] = [you, bot];
   save(); sayLevel(before); payOut(matchCoins(you, won, level, target)); showRecord(); world.robot.face(level, won ? 'sad' : 'glad');
   $('overT').textContent = won ? 'You win!' : 'Bot wins';
   $('final').textContent = `${you}\u2013${bot}`;
@@ -1507,7 +1518,7 @@ $('match').addEventListener('click', () => {
   else opts.showModal();
 });
 // Pick one per row: the tapped choice turns red, the others go back to normal
-const choice = { goal: 1, level: 1 };       // positions: first to 5, 10, 15 and Easy, Normal, Hard, Extreme, Impossible
+const choice = { goal: 2, level: 1 };       // positions: first to 3, 5, 10, 15, 20, 25 and Easy, Normal, Hard, Extreme, Impossible
 const NOTES = ['A relaxed warm-up.', 'An even match.', 'No mercy.', 'Harder than Hard. 4 points a win.', 'Never been beaten. Good luck!'];
 function pick(row, i) {
   choice[row] = i;
@@ -1761,6 +1772,6 @@ board.connect();
 // Keep your spot when a new version of the page loads
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ playing, me: { ...me }, choice: { ...choice }, duel: match && !match.remote && match.phase !== 'over' ? { you: match.you, bot: match.bot } : null }));
-const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ((k === 'level' ? [0, 1, 2, 3, 4] : [0, 1, 2]).includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
+const boot = d => { if (d?.me) Object.assign(me, d.me); for (const k in choice) if ((k === 'level' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5]).includes(d?.choice?.[k])) pick(k, d.choice[k]); if (d?.playing) { start(false); if (d.duel && world) startMatch(d.duel); } };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }
