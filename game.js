@@ -21,6 +21,10 @@ try {
 
 const REACH = .4, BACK = .18;                // looking down: how far your legs reach forward and how far behind your eyes your body is, so your shirt doesn't hide them
 let room = 1;                               // 1: free floor ahead. Lower: up against something, so the feet pull in instead of going through it
+// The stands behind the left wall, open while you're in an online room. Two rows, level with the match table. SEATS: x, floor height, z
+const STANDS = { z0: TABLE.z - 2.4, z1: L / 2, rows: [[-W / 2 - .5, .18], [-W / 2 - 1.32, .48]] };
+const SEATS = STANDS.rows.flatMap(([x, y]) => [-2, -1, 0, 1, 2].map(i => ({ x, y, z: TABLE.z + i * .84 })));
+let seat = -1, settled = false;             // seat: where you're sitting, -1 when you're up. settled: the walk keys were let go since you sat down
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
 let world = null, playing = false;
@@ -112,14 +116,17 @@ function build() {
   box(W + 2 * T, T, L + 2 * T, ceil, 0, H + T / 2, 0, false);
   box(W, H, T, wall, 0, H / 2, -L / 2 - T / 2, false);
   box(W, H, T, wall, 0, H / 2, L / 2 + T / 2, false);
-  box(T, H, L, wall, -W / 2 - T / 2, H / 2, 0, false);
+  // The left wall is in two parts: the one next to the match table opens up to the stands
+  const { z0, z1 } = STANDS, midZ = (z0 + z1) / 2, wideZ = z1 - z0, shut = new THREE.Group(), stands = new THREE.Group(); scene.add(shut, stands); stands.visible = false;
+  box(T, H, z0 + L / 2, wall, -W / 2 - T / 2, H / 2, (z0 - L / 2) / 2, false); shut.add(box(T, H, wideZ, wall, -W / 2 - T / 2, H / 2, midZ, false));
   box(T, H, L, wall, W / 2 + T / 2, H / 2, 0, false);
   box(SOFFIT_W, H - SOFFIT_H, L, ceil, -W / 2 + SOFFIT_W / 2, (H + SOFFIT_H) / 2, 0);
   const bh = .11, bt = .018;
   for (const s of [-1, 1]) {
     box(W, bh, bt, trim, 0, bh / 2, s * (L / 2 - bt / 2), false);
-    box(bt, bh, L, trim, s * (W / 2 - bt / 2), bh / 2, 0, false);
   }
+  box(bt, bh, L, trim, W / 2 - bt / 2, bh / 2, 0, false); box(bt, bh, z0 + L / 2, trim, -W / 2 + bt / 2, bh / 2, (z0 - L / 2) / 2, false);
+  shut.add(box(bt, bh, wideZ, trim, -W / 2 + bt / 2, bh / 2, midZ, false));
   // Outlets and the ceiling vent
   const dark = std({ color: '#4b4845' });
   const outlet = (x, z, ry) => {
@@ -128,10 +135,10 @@ function build() {
     for (const y of [-.028, .028]) for (const k of [-.011, .011]) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(.004, .016, .002), dark); m.position.set(k, y, .007); g.add(m);
     }
-    scene.add(g);
+    scene.add(g); return g;
   };
   outlet(W / 2 - .006, -3.9, -Math.PI / 2); outlet(W / 2 - .006, -.6, -Math.PI / 2);
-  outlet(-W / 2 + .006, -3.6, Math.PI / 2); outlet(-W / 2 + .006, 1.6, Math.PI / 2);
+  outlet(-W / 2 + .006, -3.6, Math.PI / 2); shut.add(outlet(-W / 2 + .006, 1.6, Math.PI / 2));
   box(.32, .012, .16, trim, W / 2 - .55, H - .006, -2.3, false);
   for (let i = 0; i < 6; i++) box(.27, .004, .009, dark, W / 2 - .55, H - .013, -2.36 + i * .024, false);
 
@@ -200,6 +207,24 @@ function build() {
   spots.forEach((p, i) => { bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - .03, p.z)); glow(p.x, p.y - .03, p.z, .24, .55); });
   spots.forEach((p, i) => bulbs.setColorAt(i, new THREE.Color('#ffc861')));
   bulbs.frustumCulled = false; scene.add(bulbs);
+
+  /* ----- the stands: two rows of seats where the wall was ----- */
+  {
+    const deep = 1.75, x0 = -W / 2, xm = x0 - deep / 2, own = (...a) => { const m = box(...a); stands.add(m); return m; };
+    own(T, H, wideZ + 2 * T, wall, x0 - deep - T / 2, H / 2, midZ, false);
+    for (const z of [z0 - T / 2, z1 + T / 2]) own(deep, H, T, wall, xm, H / 2, z, false);
+    own(deep, T, wideZ, ceil, xm, H + T / 2, midZ, false); own(.07, SOFFIT_H, .09, trim, x0 - .02, SOFFIT_H / 2, z0 + .03, false);
+    const step = std({ color: '#5a3a26' }), [[, low], [, high]] = STANDS.rows, edge = x0 - .86;
+    own(deep, low, wideZ, step, xm, low / 2, midZ); own(deep - .86, high - low, wideZ, step, (edge + x0 - deep) / 2, (low + high) / 2, midZ);
+    for (const [x, y] of [[x0, low], [edge, high]]) { own(.03, .02, wideZ, trim, x - .015, y - .005, midZ, false); own(.012, .018, wideZ, lit, x + .002, y - .045, midZ, false); }      // lit edges, in the theme's color
+    // Red seats, all drawn in one go
+    const many = (geo, mat, dx, dy) => {
+      const m = new THREE.InstancedMesh(geo, mat, SEATS.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; stands.add(m);
+      SEATS.forEach((p, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x + dx, p.y + dy, p.z)));
+    };
+    const plastic = std({ color: '#b81c26' }), leg = std({ color: '#26282c' }), shell = new THREE.BoxGeometry(.05, .4, .5); shell.applyMatrix4(new THREE.Matrix4().makeRotationZ(.12));
+    many(new THREE.BoxGeometry(.42, .05, .52), plastic, 0, .375); many(shell, plastic, -.22, .6); many(new THREE.BoxGeometry(.3, .35, .06), leg, 0, .175);
+  }
 
   /* ----- TV wall ----- */
   const wood = std({
@@ -305,7 +330,8 @@ function build() {
   const fist = new THREE.Mesh(new THREE.SphereGeometry(.036, 20, 16), new THREE.MeshLambertMaterial({ color: '#c98d63' })); fist.scale.set(1, 1.1, .95); own.add(fist);
   Object.assign(own.userData, { fist, fore: ownBone('#c98d63', .036, .024), sleeve: ownBone(RED, .062, .056) });
   own.visible = false; own.traverse(o => o.layers.set(1)); camera.add(own);
-  const friend = makePlayer(0); friend.root.visible = false; scene.add(friend.root);   // the other player, when you're in a room together
+  // The other players in your room. One is ready from the start, the others are made when they're needed
+  const friends = [], newFriend = () => { const f = makePlayer(0); f.root.visible = false; scene.add(f.root); friends.push(f); return f; }; newFriend();
 
   /* ----- clothes rack on the right wall: where you customize your character ----- */
   {
@@ -405,7 +431,7 @@ function build() {
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
   tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
-  tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] });        // the TV, reachable from the rug
+  tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] }, { name: 'Sit', area: [-W / 2 - .3, -W / 2, z0 + .4, z1 - .4], off: true });        // the TV, reachable from the rug
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
   const makeSign = (text, x0, z0 = TZ, px = 290) => {
@@ -454,6 +480,7 @@ function build() {
     c.set(cozy ? '#ffffff' : t.bulb); for (let i = 0; i < glows.length; i++) glowTone.setXYZ(i, c.r, c.g, c.b);
     bulbs.instanceColor.needsUpdate = glowTone.needsUpdate = true;
   };
+  const openStands = on => { stands.visible = on; shut.visible = !on; tables.find(t => t.name === 'Sit').off = !on; renderer.shadowMap.needsUpdate = true; };
   renderer.shadowMap.needsUpdate = true;
   const resize = () => {
     const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight;
@@ -462,7 +489,7 @@ function build() {
   };
   const sizer = new ResizeObserver(() => { resize(); if (playing) draw(); });
   resize(); sizer.observe(renderer.domElement);
-  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friend, own, ball, dot, fire, robot, sample, setTheme, scr: scr.getContext('2d'), tvTex };
+  return { renderer, scene, camera, paddle, signs, tables, mirror, player, friends, newFriend, openStands, own, ball, dot, fire, robot, sample, setTheme, scr: scr.getContext('2d'), tvTex };
 }
 
 /* ---------- the red paddle from the picture, as a 3D model ---------- */
@@ -575,6 +602,8 @@ function makeTag() {
   const cv = document.createElement('canvas'); cv.width = 640; cv.height = 80;
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  // Depth is tested a little nearer the camera, so a wall next to someone doesn't slice their name
+  s.material.onBeforeCompile = k => { k.vertexShader = k.vertexShader.replace('#include <logdepthbuf_vertex>', 'vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + .9, -.06), 1.); gl_Position.z = nearer.z / nearer.w * gl_Position.w;\n#include <logdepthbuf_vertex>'); };
   s.center.set(.5, 0); s.position.y = 1.9; s.visible = false; let name = '', badge = '', mic = 0;      // mic: 1 on, 2 talking
   const write = () => {
     const x = cv.getContext('2d'); x.clearRect(0, 0, 640, 80); x.font = '800 46px Nunito, system-ui, sans-serif'; x.textBaseline = 'middle';
@@ -637,7 +666,8 @@ function makeMirror(x, y, z, w, h) {
 }
 
 /* ---------- players: yours is on layer 2, which only the mirror sees, and its body and legs also on 3, for looking down. A friend is on layer 0, which everyone sees ---------- */
-const RED = '#d2232c', BLUE = '#2067c9';      // until you pick a shirt: whoever made the room is red, whoever joined is blue
+const RED = '#d2232c', BLUE = '#2067c9';      // until you pick a shirt: whoever made the room is red, the first to join is blue, then green and yellow
+const TOPS = [RED, BLUE, COLORS[2][0], COLORS[3][0]];
 // Joins the pieces that share a material, so a whole player takes a few draws instead of fifty
 function fuse(group) {
   const by = new Map();
@@ -768,13 +798,21 @@ function makePlayer(layer) {
       const amp = Math.min(1, Math.hypot(go.f, go.s) + go.m);
       go.p += dt * (5 + 5.5 * amp) * Math.min(1, amp * 6);
       Object.assign(was, { x, z, yaw, t: now });
-      root.position.set(x, 0, z); root.rotation.y = yaw; head.rotation.x = pitch * .6;
+      root.position.set(x, 0, z); root.rotation.y = yaw; head.rotation.set(pitch * .6, 0, 0); tag.sprite.position.y = 1.9;
       body.position.y = legs.step(go.p, go.f, go.s, go.m, go.r);
       const a = Math.sin(go.p) * amp * (go.f < -.2 ? -1 : 1), idle = calm ? 0 : Math.sin(now / 900) * .05, w = ready ? 1 : 0;
       left.shoulder.rotation.set(a * .75 + idle + w * .35, 0, -.22 - w * .35 - Math.abs(go.s) * .25); left.elbow.rotation.x = .3 + amp * .8 + w * .8;
       right.shoulder.rotation.set(-a * .45 - idle + .05 + swing * .9, 0, .4 - swing * .5); right.elbow.rotation.x = 1.4 + a * .2 + idle - swing * .45;
       body.rotation.set(0, swing * .45 - a * .06, 0); for (const { ankle } of legs) ankle.scale.z = 1; under.position.z = 0;
       busy = amp > .03 || swing > .03;
+    },
+    // In the stands, facing the match table. The head turns with your look
+    sit(p, yaw, pitch) {
+      root.position.set(p.x, p.y, p.z); root.rotation.y = -Math.PI / 2; body.position.y = -.35; body.rotation.set(0, 0, 0); under.position.z = 0;
+      head.rotation.set(pitch * .6, Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(yaw + Math.PI / 2), Math.cos(yaw + Math.PI / 2)))), 0);
+      for (const { hip, knee, ankle, s } of legs) { hip.rotation.set(Math.PI / 2, 0, s * .06); knee.rotation.x = -Math.PI / 2; ankle.rotation.set(0, 0, 0); ankle.scale.z = 1; }
+      left.shoulder.rotation.set(.45, 0, -.1); left.elbow.rotation.x = .75; right.shoulder.rotation.set(.3, 0, .22); right.elbow.rotation.x = 1.25;
+      tag.sprite.position.y = 1.5; Object.assign(was, { x: p.x, z: p.z, yaw: -Math.PI / 2, t: performance.now() }); busy = false;
     },
     // For looking down at yourself, until the next pose(). The body stays upright and the feet flat on the floor
     look(reach, back) {
@@ -892,16 +930,21 @@ const turn = (dx, dy, k) => {
 function walk(dt) {
   const on = (...c) => c.some(k => keys.has(k)) ? 1 : 0;
   let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - stick.y, s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + stick.x;
+  if (seat >= 0) {                              // sitting: only your head moves. Walking off gets you up
+    const push = Math.hypot(f, s); if (push < .2) settled = true; if (push > .6 && settled) standUp(); else f = s = 0;
+  }
   const n = Math.max(1, Math.hypot(f, s)); f /= n; s /= n;
   const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw), e = 1 - Math.exp(-12 * dt);
   vel.x += ((-sin * f + cos * s) * SPEED - vel.x) * e;
   vel.z += ((-cos * f - sin * s) * SPEED - vel.z) * e;
   // Each axis on its own, so you slide along walls and furniture
-  if (!blocked(me.x + vel.x * dt, me.z)) me.x += vel.x * dt; else vel.x = 0;
-  if (!blocked(me.x, me.z + vel.z * dt)) me.z += vel.z * dt; else vel.z = 0;
+  if (seat >= 0) vel.x = vel.z = 0;
+  else if (!blocked(me.x + vel.x * dt, me.z)) me.x += vel.x * dt; else vel.x = 0;
+  if (seat < 0) if (!blocked(me.x, me.z + vel.z * dt)) me.z += vel.z * dt; else vel.z = 0;
   const v = Math.hypot(vel.x, vel.z); bob += v * dt * 5;
   const c = world.camera;
   c.position.set(me.x, EYE + (!set.bob ? 0 : Math.sin(bob) * .018 * v / SPEED), me.z);
+  if (seat >= 0) c.position.set(SEATS[seat].x + .14, SEATS[seat].y + 1.28, SEATS[seat].z);
   c.rotation.set(me.pitch, me.yaw, 0);
   // Paddle sits at the lower right, trails a little behind your look, and bobs as you walk
   if (!set.bob) sway.x = sway.y = 0; else { const k = Math.exp(-9 * dt); sway.x *= k; sway.y *= k; }
@@ -927,9 +970,9 @@ function draw() {
     if (g.userData.is !== shown) { g.userData.is = shown; g.userData.paint(shown); }
     g.position.set(0, -.1, -.62); g.rotation.set(0, calm ? 0 : Math.sin(t / 800) * .7, 0); camera.setViewOffset(w, h, -w * .25, 0, w, h);
     renderer.clear(); renderer.render(scene, camera); renderer.clearDepth();
-    g.visible = true; world.paddle.visible = false; camera.layers.set(1); renderer.render(scene, camera); g.visible = false; world.paddle.visible = true; return;
+    g.visible = true; world.paddle.visible = false; camera.layers.set(1); renderer.render(scene, camera); g.visible = false; world.paddle.visible = seat < 0; return;
   }
-  if (world.friend.root.visible) world.friend.tag.size(camera.position.distanceTo(world.friend.root.position));
+  for (const f of world.friends) if (f.root.visible) f.tag.size(camera.position.distanceTo(f.root.position));
   if ($('themes').open && !match) {             // picking a theme: look across the whole room, right of the panel
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
     camera.position.set(.1, 1.6, 4.25); camera.rotation.set(-.1, calm ? 0 : Math.sin(performance.now() / 2600) * .16, 0); camera.setViewOffset(w, h, -w * .22, 0, w, h);
@@ -937,52 +980,74 @@ function draw() {
   }
   if (camera.view?.enabled) { camera.clearViewOffset(); if (!match) walk(0); }
   if (!match) {
-    player.pose(me.x, me.z, me.yaw, me.pitch);
+    if (seat >= 0) player.sit(SEATS[seat], me.yaw, me.pitch); else player.pose(me.x, me.z, me.yaw, me.pitch);
     // Arms and legs keep going a moment after you stop. Standing still, the mirror refreshes about 8 times a second
     const t = performance.now() | 0;
-    mirror.update(renderer, scene, camera, false, player.moving() || (pal.seen && world.friend.moving()) ? t : t / 125 | 0);
+    mirror.update(renderer, scene, camera, false, player.moving() || world.friends.some(f => f.root.visible && f.moving()) ? t : t / 125 | 0);
   } else if (match.mirror !== true) {          // too far off to matter in a match, so it is drawn just once
     match.mirror = true; player.pose(TABLE.x, 4.05, 0, 0); mirror.update(renderer, scene, camera, true);
   }
   // Looking down shows your own body
   if (!match && me.pitch < -.25) {
-    room += ((blocked(me.x - Math.sin(me.yaw) * .24, me.z - Math.cos(me.yaw) * .24) ? .45 : 1) - room) * .2;
-    camera.layers.enable(3); player.look(REACH * room, BACK);
+    camera.layers.enable(3); if (seat < 0) room += ((blocked(me.x - Math.sin(me.yaw) * .24, me.z - Math.cos(me.yaw) * .24) ? .45 : 1) - room) * .2;
+    if (seat < 0) player.look(REACH * room, BACK);
   }
   renderer.clear();
   renderer.render(scene, camera);
   renderer.clearDepth();
   camera.layers.set(1); renderer.render(scene, camera);
 }
-/* ---------- a friend in your basement ---------- */
-// Each phone sends where its player is about 15 times a second. pal glides between those updates.
-const pal = { on: false, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', badge: () => '', q: '', asked: null, theme: '' };      // theme: the room's, which both of you see. q: what we asked them, asked: what they asked us
-function movePal(dt) {
-  const f = world.friend;
-  if (match?.remote) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
-  f.root.visible = pal.on && pal.seen; if (!f.root.visible) return;
-  const k = 1 - Math.exp(-11 * dt), t = pal.to, px = pal.x, pz = pal.z;
-  pal.x += (t.x - px) * k; pal.z += (t.z - pz) * k; pal.pitch += (t.pitch - pal.pitch) * k;
-  pal.yaw += Math.atan2(Math.sin(t.yaw - pal.yaw), Math.cos(t.yaw - pal.yaw)) * k;      // the short way round
-  pal.swing *= Math.exp(-6 * dt); f.pose(pal.x, pal.z, pal.yaw, pal.pitch, pal.swing, t.duel);
-  // No walking through each other
-  const dx = me.x - pal.x, dz = me.z - pal.z, d = Math.hypot(dx, dz);
-  if (!match && d < .55 && d > .001) { const x = pal.x + dx / d * .55, z = pal.z + dz / d * .55; if (!blocked(x, z)) { me.x = x; me.z = z; } }
+/* ---------- friends in your basement ---------- */
+// Each phone sends where its player is about 20 times a second. A pal glides between those updates.
+// pals: number in the room -> { id, seen, x, z, yaw, pitch, to, swing, style, name, badge, q: what we asked them, asked: what they asked us, f: their figure }
+const pals = new Map(), lob = { on: false, host: false, theme: '', placed: false };      // theme: the room's, which everyone in it sees. placed: you've been put next to the others
+const newPal = id => ({ id, seen: false, x: 0, z: 0, yaw: 0, pitch: 0, to: null, swing: 0, style: { ...STYLE }, name: '', badge: () => '', q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, f: null });
+const figure = p => p.f ||= world.friends.find(f => ![...pals.values()].some(q => q.f === f)) || world.newFriend();
+function movePals(dt) {
+  for (const p of pals.values()) movePal(p, figure(p), dt);
 }
-// The one who joins appears in front of the one who made the room, face to face
+function movePal(p, f, dt) {
+  if (match?.remote && p === rival) { f.root.visible = true; f.pose(match.bx + .3, match.BZ - .42, Math.PI, -.2, botSwing, true); return; }     // across the table
+  const t = p.to; f.root.visible = p.seen && !(t.duel && (match || table && !atTable(p.id))); if (!f.root.visible) return;
+  p.swing *= Math.exp(-6 * dt); const k = 1 - Math.exp(-11 * dt); p.pitch += (t.pitch - p.pitch) * k;
+  p.yaw += Math.atan2(Math.sin(t.yaw - p.yaw), Math.cos(t.yaw - p.yaw)) * k;      // the short way round
+  if (t.sit >= 0) { const c = SEATS[t.sit]; p.x = c.x; p.z = c.z; f.sit(c, p.yaw, p.pitch); return; }
+  if (Math.hypot(t.x - p.x, t.z - p.z) > 1.5 || p.x < -W / 2) { p.x = t.x; p.z = t.z; }      // sat down, got up or started a match
+  p.x += (t.x - p.x) * k; p.z += (t.z - p.z) * k;
+  f.pose(p.x, p.z, p.yaw, p.pitch, p.swing, t.duel);
+  // No walking through each other
+  const dx = me.x - p.x, dz = me.z - p.z, d = Math.hypot(dx, dz);
+  if (!match && seat < 0 && d < .55 && d > .001) { const x = p.x + dx / d * .55, z = p.z + dz / d * .55; if (!blocked(x, z)) { me.x = x; me.z = z; } }
+}
+// Whoever joins appears in front of the one who made the room, face to face
 function standBy(t) {
-  for (const far of [1.9, 1.4, 2.6, 1]) for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+  for (const far of [1.9, 1.4, 2.6, 1, 3.4]) for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
     const x = t.x - Math.sin(t.yaw + a) * far, z = t.z - Math.cos(t.yaw + a) * far;
-    if (!blocked(x, z)) { Object.assign(me, { x, z, yaw: Math.atan2(x - t.x, z - t.z), pitch: -.08 }); vel.x = vel.z = 0; return; }
+    if (!blocked(x, z) && ![...pals.values()].some(p => p.seen && Math.hypot(p.x - x, p.z - z) < .6)) { Object.assign(me, { x, z, yaw: Math.atan2(x - t.x, z - t.z), pitch: -.08 }); vel.x = vel.z = 0; return; }
   }
 }
-// While a friend is in the room, the Bot table is the Play table
-// Puts everyone's clothes on: you, your arm in a match, and your friend
+/* ----- sitting in the stands ----- */
+const taken = i => [...pals.values()].some(p => p.seen && p.to.sit === i);
+// The free seat you're looking at, or the nearest one when you're looking away from the stands
+function sitDown() {
+  const fx = -Math.sin(me.yaw) * Math.cos(me.pitch), fy = Math.sin(me.pitch), fz = -Math.cos(me.yaw) * Math.cos(me.pitch); let best = -1, low = Infinity;
+  SEATS.forEach((p, i) => {
+    if (taken(i)) return;
+    const x = p.x - me.x, y = p.y + .6 - EYE, z = p.z - me.z, d = Math.hypot(x, y, z), c = fx < -.3 ? 1 - (x * fx + y * fy + z * fz) / d + d * .01 : d;
+    if (c < low) { low = c; best = i; }
+  });
+  if (best < 0) return;
+  seat = best; settled = false; vel.x = vel.z = 0; me.yaw = -Math.PI / 2; me.pitch = -.14; me.x = -W / 2 + BODY + .05; me.z = SEATS[best].z;
+  world.paddle.visible = world.signs[1].visible = false;       // nothing in the way of the match
+}
+function standUp() { seat = -1; world.paddle.visible = world.signs[1].visible = true; if (blocked(me.x, me.z)) Object.assign(me, SPAWN); }
+// Puts everyone's clothes on: you, your arm in a match, and your friends
 function dress() {
   if (!world) return;
-  const guest = pal.on && !pal.host, top = world.player.wear(style, guest ? BLUE : RED), { fist, fore, sleeve } = world.own.userData;
+  const top = world.player.wear(style, TOPS[online.me]), { fist, fore, sleeve } = world.own.userData;
   sleeve.material.color.set(top); for (const m of [fist, fore]) m.material.color.set(SKINS[style.skin][0]);
-  world.friend.wear(pal.style, guest ? RED : BLUE); world.paddle.userData.paint(style.paddle);
+  for (const p of pals.values()) figure(p).wear(p.style, TOPS[p.id]);
+  world.paddle.userData.paint(style.paddle);
   $('bats').style.setProperty('--c', PADDLES[style.paddle].front);
   if (match?.remote) $('foe').textContent = foe();
   nameTags();
@@ -991,11 +1056,12 @@ function nameTags() {
   if (!world) return;
   const v = voice.now(), level = (on, talk) => on ? talk ? 2 : 1 : 0;
   if (board.name) world.player.tag.set(set.names && board.name(), board.badge(), level(v.mic, v.talking));
-  world.friend.tag.set(set.names && pal.name, pal.badge(), level(v.them.mic, v.them.talk));
+  for (const p of pals.values()) { const t = voice.of(p.id); figure(p).tag.set(set.names && p.name, p.badge(), level(t.mic, t.talk)); }
+  const names = [...pals.values()].map(who); online.crowd?.(names.length ? `In here with you: ${names.join(', ')} (${names.length + 1}/${online.MAX})` : '');
 }
-// Your basement's theme. In a room both players see the same one: the host's, until either of you picks another
+// Your basement's theme. In a room everyone sees the same one: the host's, until someone picks another
 const THEME_KEY = 'pong-duels-theme'; let myTheme = THEMES[0].id;
-const isTheme = id => THEMES.some(t => t.id === id), theme = () => pal.on && pal.theme || myTheme;
+const isTheme = id => THEMES.some(t => t.id === id), theme = () => lob.on && lob.theme || myTheme;
 try { const t = localStorage.getItem(THEME_KEY); if (isTheme(t)) myTheme = t; } catch {}
 let themed = '';
 function showTheme() {
@@ -1004,64 +1070,157 @@ function showTheme() {
   themed = theme(); world.setTheme(themed); drawTV(); if (match) match.mirror = false;
 }
 function pickTheme(id) {
-  if (pal.on) { pal.theme = id; online.send({ t: 'theme', id }); }
-  if (!pal.on || pal.host) { myTheme = id; try { localStorage.setItem(THEME_KEY, id); } catch {} }      // a guest only changes the room, not their own basement
+  if (lob.on) { lob.theme = id; online.all({ t: 'theme', id }); }
+  if (!lob.on || lob.host) { myTheme = id; try { localStorage.setItem(THEME_KEY, id); } catch {} }      // a guest only changes the room, not their own basement
   showTheme();
 }
-function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; world.signs[0].userData.write(on ? 'Play' : 'Bot'); } }
-// Puts both of you in a match. ask: you pressed it, so tell the other phone
-function startDuo(ask) {
-  if (ask) online.send({ t: 'start' });
+// While a friend is in the room, the Bot table is the Play table
+function lobby(on) { if (world) { world.tables[0].name = on ? 'Play' : 'Bot'; tableSign(); } }
+
+/* ----- who plays at the Play table -----
+   The phone that made the room decides, so two matches never start at once: anyone asks it, and it tells everybody who plays.
+   table: the match going on, { a, b, n }. a stands at the near end, b across. n counts the matches in this room.
+   The others see it from a's phone, which sends them the ball about 20 times a second. */
+let table = null, rival = null, count = 0, early = [], shows = [], score = [0, 0], tally = null;      // early: words from a match we haven't been told about yet. shows: the last few moments of the match we're watching
+const atTable = id => !!table && (table.a === id || table.b === id), nameOf = id => id === online.me ? 'You' : who(pals.get(id));
+function askFor(id) { if (lob.host) decide(0, id); else online.send(0, { t: 'ask', vs: id }); }
+function decide(from, vs) {                   // only on the phone that made the room
+  const here = id => id === 0 || pals.has(id);
+  if (!here(from) || !here(vs) || from === vs || atTable(from)) return;
+  if (table) { if (from) online.send(from, { t: 'taken' }); else tableTaken(); return; }
+  const d = { t: 'duel', a: from, b: vs, n: count + 1 }; online.all(d); setTable(d);
+}
+function tableTaken() {
+  if (match?.remote && match.phase !== 'over') return;
+  const text = table ? `${nameOf(table.a)} and ${nameOf(table.b)} are playing. You're next!` : 'The table is taken'; if ($('over').open) $('overNote').textContent = text; else call(text, 1800);
+}
+function setTable({ a, b, n }) {
+  if (!Number.isInteger(n) || n <= count || a === b || ![a, b].every(id => id === online.me || pals.has(id))) return;
+  count = n; table = { a, b, n }; shows = []; score = [0, 0]; tally = null; tableSign(); if ($('vs').open) $('vs').close();
+  if (a !== online.me && b !== online.me) return;
+  rival = pals.get(a === online.me ? b : a); startDuo(a === online.me);
+  for (const [id, m] of early.splice(0)) if (id === rival.id && m.n === n) match?.receive(m);
+}
+function freeTable(n) { if (table?.n !== n) return; table = null; shows = []; if (world && !match) world.ball.visible = world.dot.visible = false; tableSign(); }
+// Over the table: the score while others play, with the player on your right on the right
+function tableSign() {
+  if (!world) return; const watching = table && !atTable(online.me), [a, b] = score;
+  const text = watching ? me.x < TABLE.x ? `${b} - ${a}` : `${a} - ${b}` : world.tables[0].name; if (world.signs[0].userData.says !== text) { world.signs[0].userData.says = text; world.signs[0].userData.write(text); world.signs[0].scale.setScalar(watching ? 1.35 : 1); }
+}
+// The ball of a match you're watching, shown a blink late so it moves smoothly
+function watch(now) {
+  const { ball, dot } = world; if (match || !table || atTable(online.me) || !shows.length) { if (!match) ball.visible = dot.visible = false; return; }
+  const t = now - 110; while (shows.length > 2 && shows[1].at <= t) shows.shift();
+  const p = shows[0], q = shows[1] || p, k = q.at > p.at ? Math.max(0, Math.min(1, (t - p.at) / (q.at - p.at))) : 0, [x, y, z] = p.b.map((v, i) => v + (q.b[i] - v) * k);
+  ball.visible = true; ball.layers.set(0); ball.position.set(x, y, z); ball.material.color.set(p.s ? ABILITIES[p.s].color : '#fff6e2'); ball.material.opacity = p.g ? .5 : 1;
+  const over = Math.abs(x - TABLE.x) < TABLE.w / 2 && Math.abs(z - TABLE.z) < TABLE.l / 2;
+  dot.position.set(x, over ? TABLE.h + .003 : .009, z); dot.scale.setScalar(1 + Math.max(0, y - TABLE.h) * .8); dot.visible = y > (over ? TABLE.h : 0);
+  if (!tally) tally = p.c; else if (p.c.some((v, i) => v !== tally[i])) {
+    const far = Math.min(1, Math.hypot(me.x - x, me.z - z) / 5), side = Math.max(-1, Math.min(1, ((x - me.x) * Math.cos(me.yaw) - (z - me.z) * Math.sin(me.yaw)) / 2));
+    p.c.forEach((v, i) => { if (v !== tally[i]) sound.play(i < 1 ? 'hit' : 'bounce', { far, pan: side, force: .7 }); }); tally = p.c;
+  }
+  if (p.y[0] !== score[0] || p.y[1] !== score[1]) score = p.y; tableSign();
+}
+function startDuo(first) {
+  seat >= 0 && standUp();
   if (!playing) start(false);
   if (!world) return;
   for (const d of document.querySelectorAll('dialog[open]')) d.close(d.id === 'over' ? 'again' : '');
   document.exitPointerLock?.(); Object.assign(stick, { id: null, x: 0, y: 0 }); look.id = null; $('stick').style.display = 'none';
-  startMatch(null, { first: pal.host, send: m => online.send({ t: 'm', ...m }) });
+  const { id } = rival, { n } = table; startMatch(null, { first, send: m => online.send(id, { t: 'm', ...m, n }) });
+  match.n = n; match.a = first; match.count = [0, 0];
 }
-online.onIn = host => {
-  Object.assign(pal, { on: true, seen: false, to: null, host, style: { ...STYLE }, name: '', badge: () => '', q: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'), asked: null, theme: host ? myTheme : '' });
-  if (host) online.send({ t: 'theme', id: myTheme });
-  dress(); online.send({ t: 'style', style }); online.send({ t: 'who', q: pal.q });
-  lobby(true); voice.start(host);
+function showVs() {
+  $('vsL').replaceChildren(...[...pals.values()].map(p => {
+    const b = document.createElement('button'), name = document.createElement('span'), go = document.createElement('i'); b.type = 'button'; name.textContent = who(p); go.textContent = 'Play';
+    b.append(name); if (p.badge()) b.append(badgeImg(p.badge(), 24)); b.append(go); b.addEventListener('click', () => { sound.wake(); $('vs').close(); askFor(p.id); }); return b;
+  }));
+}
+function wantPlay() { if (table) tableTaken(); else if (pals.size > 1) { showVs(); $('vs').showModal(); } else for (const id of pals.keys()) askFor(id); }
+
+/* ----- people coming and going ----- */
+online.onOpen = host => {
+  Object.assign(lob, { on: true, host, theme: host ? myTheme : '', placed: host }); count = 0; early = [];
+  world?.openStands(true); dress();
+};
+online.onJoin = (id, fresh) => {
+  const p = newPal(id); pals.set(id, p); if (world) figure(p).root.visible = false;
+  dress(); lobby(true); online.send(id, { t: 'style', style }); online.send(id, { t: 'who', q: p.q });
+  if (lob.host) { online.send(id, { t: 'theme', id: lob.theme }); if (table) online.send(id, { t: 'duel', ...table }); }
+  if ($('vs').open) showVs();
   // Says who it is once their name is in, which takes a blink. Phones that don't send one get the plain words
-  const q = pal.q; pal.greet = () => { pal.greet = null; $('inText').textContent = host ? `${who()} is in the room.` : pal.name ? `You're in ${pal.name}'s room.` : "You're in your friend's room."; call(host ? `${who()} joined!` : pal.name ? `You're in ${pal.name}'s room!` : "You're in!", 1600); };
-  setTimeout(() => { if (pal.on && pal.q === q) pal.greet?.(); }, 1500);
+  p.greet = () => {
+    p.greet = null; if (id === 0) $('inText').textContent = p.name ? `You're in ${p.name}'s room.` : "You're in your friend's room.";
+    if (fresh) call(`${who(p)} joined!`, 1600); else if (id === 0) call(p.name ? `You're in ${p.name}'s room!` : "You're in!", 1600);
+  };
+  setTimeout(() => { if (pals.get(id) === p) p.greet?.(); }, 1500);
 };
-// The other player's name, for messages. foe: short, for the score
-const who = () => pal.name || 'Your friend', foe = () => match?.remote ? pal.name || 'Friend' : 'Bot';
-voice.friend = who;
-// Tells your friend your name, once they've asked and again when you change it
-function sayName() { const q = pal.asked; if (pal.on && q !== null && board.hello) board.hello(q).then(m => { if (pal.asked === q) online.send({ t: 'name', ...m }); }, () => {}); }
-online.onOut = left => {
-  pal.on = pal.seen = false; if (world) { world.friend.root.visible = false; dress(); }
-  lobby(false); voice.stop(); pal.theme = ''; showTheme();
-  if (match?.remote) {
-    if (match.phase === 'over') $('again').hidden = true; else endMatch();
+online.onLine = (id, on) => { if (on) voice.start(id, online.me < id); else voice.stop(id); };
+// A player's name, for messages. foe: short, for the score
+const who = p => p?.name || 'Your friend', foe = () => match?.remote ? rival?.name || 'Friend' : 'Bot';
+voice.friend = id => who(pals.get(id));
+// Tells your friends your name, once they've asked and again when you change it
+function sayName() { if (board.hello) for (const p of pals.values()) { const q = p.asked; if (q !== null) board.hello(q).then(m => { if (p.asked === q && pals.get(p.id) === p) online.send(p.id, { t: 'name', ...m }); }, () => {}); } }
+function goodbye(p) {
+  pals.delete(p.id); voice.stop(p.id); if (p.f) { p.f.root.visible = false; p.f.tag.set(''); }
+  if (match?.remote && rival === p) { if (match.phase === 'over') $('again').hidden = true; else endMatch(); }
+  if (atTable(p.id)) freeTable(table.n);
+}
+online.onLeave = id => {
+  const p = pals.get(id); if (!p) return;
+  goodbye(p); call(`${who(p)} left`, 1600); if (!pals.size) lobby(false); dress();
+  if ($('vs').open) { if (pals.size) showVs(); else $('vs').close(); }
+};
+online.onClose = lost => {
+  const host = pals.get(0); lob.on = false; for (const p of [...pals.values()]) goodbye(p);
+  if ($('vs').open) $('vs').close();
+  if (table) freeTable(table.n); if (seat >= 0) standUp(); world?.openStands(false); lobby(false); lob.theme = ''; showTheme(); dress();
+  if (lost && host) call(`${who(host)} left`, 1600);
+};
+online.onData = (id, m) => {
+  const p = pals.get(id); if (!m || !p) return;
+  if (m.t === 'at') { placeAt(p, m); return; }
+  if (m.t === 'live') {
+    const ok = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v) && Math.abs(v) < 1e4);
+    if (table?.n !== m.n || table.a !== id || !ok(m.b, 3) || !ok(m.c, 2) || !ok(m.y, 2)) return;
+    shows.push({ at: performance.now(), b: m.b, c: m.c, y: m.y, g: m.g === true, s: typeof m.s === 'string' && Object.hasOwn(ABILITIES, m.s) ? m.s : null }); if (shows.length > 30) shows.shift(); return;
   }
-  if (left) call(`${who()} left`, 1600);
+  if (m.t === 'm') { if (match?.remote && p === rival && m.n === match.n) match.receive(m); else if (m.n > count && early.length < 40) early.push([id, m]); return; }
+  if (m.t === 'ask') { if (lob.host) decide(id, m.vs); return; }
+  if (m.t === 'taken') { if (!id) tableTaken(); return; }
+  if (m.t === 'duel') { if (!id) setTable(m); return; }
+  if (m.t === 'done') {
+    if (!atTable(id)) return;
+    if (m.quit && match?.remote && p === rival && match.n === m.n && match.phase !== 'over') { endMatch(); call(`${who(p)} quit the match`, 1600); }
+    freeTable(m.n); return;
+  }
+  if (m.t === 'style') { p.style = tidyStyle(m.style); dress(); return; }
+  if (m.t === 'theme') { if (isTheme(m.id)) { lob.theme = m.id; showTheme(); } return; }
+  if (m.t === 'voice') { voice.take(id, m); return; }
+  if (m.t === 'who') { p.asked = m.q; sayName(); return; }
+  if (m.t === 'name') board.meet?.(m, p.q).then(r => { if (r && pals.get(id) === p) { Object.assign(p, r); dress(); p.greet?.(); if ($('vs').open) showVs(); } }, () => {});
 };
-online.onData = m => {
-  if (!m || !pal.on) return;
-  if (m.t === 'start') { if (!(match?.remote && match.phase === 'ready')) startDuo(false); return; }      // both pressed Play at once: one match is enough
-  if (m.t === 'style') { pal.style = tidyStyle(m.style); dress(); return; }
-  if (m.t === 'theme') { if (isTheme(m.id)) { pal.theme = m.id; showTheme(); } return; }
-  if (m.t === 'voice') { voice.take(m); return; }
-  if (m.t === 'who') { pal.asked = m.q; sayName(); return; }
-  if (m.t === 'name') { const q = pal.q; board.meet?.(m, q).then(r => { if (r && pal.on && pal.q === q) { Object.assign(pal, r); dress(); pal.greet?.(); } }, () => {}); return; }
-  if (m.t === 'm') { if (match?.remote) match.receive(m); return; }
-  if (m.t === 'quit') { if (match?.remote && match.phase !== 'over') { endMatch(); call(`${who()} quit the match`, 1600); } return; }
-  const v = [m.x, m.z, m.yaw, m.pitch]; if (m.t !== 'at' || !pal.on || !v.every(Number.isFinite)) return;
-  const lim = (n, a) => Math.max(-a, Math.min(a, n));
-  pal.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5), duel: m.duel === true };
-  if (m.hits !== pal.hits) { if (pal.seen) pal.swing = 1; pal.hits = m.hits; }
-  if (pal.seen) return;
-  if (!pal.host && !match) standBy(pal.to);
-  Object.assign(pal, pal.to, { seen: true, swing: 0 });
-};
+// Where a friend is standing, sitting or playing
+function placeAt(p, m) {
+  if (![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
+  const lim = (n, a) => Math.max(-a, Math.min(a, n)), sit = Number.isInteger(m.sit) && SEATS[m.sit] ? m.sit : -1;
+  p.to = { x: lim(m.x, W / 2 - BODY), z: lim(m.z, L / 2 - BODY), yaw: m.yaw % (2 * Math.PI), pitch: lim(m.pitch, 1.5), duel: m.duel === true, sit };
+  if (m.hits !== p.hits) { if (p.seen) p.swing = 1; p.hits = m.hits; }
+  if (sit >= 0 && sit === seat && p.id < online.me) sitDown();         // two sat down on the same seat at once: one moves over
+  if (!p.seen) Object.assign(p, { x: p.to.x, z: p.to.z, yaw: p.to.yaw, pitch: p.to.pitch, seen: true, swing: 0 });
+  if (!p.id && !lob.placed) { lob.placed = true; if (!match) standBy(sit >= 0 ? { ...p.to, yaw: -Math.PI / 2 } : p.to); }
+}
 setInterval(() => {
-  if (pal.on && match?.remote) { online.send({ t: 'm', k: 'p', x: match.px }); return; }
-  // The one who joined stays unseen until they've been placed next to the other
-  if (pal.on && (pal.host || pal.seen)) online.send(match ? { t: 'at', x: match.px - .3, z: match.PZ + .45, yaw: 0, pitch: -.2, duel: true, hits } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, hits });
+  if (!pals.size) return;
+  const duel = match?.remote ? rival?.id : undefined;
+  if (duel !== undefined) {
+    online.send(duel, { t: 'm', k: 'p', x: match.px, n: match.n }); if (pals.size < 2) return;
+    const b = match.ball; if (match.a) online.all({ t: 'live', n: match.n, b: [b.x, b.y, b.z], s: match.phase === 'rally' ? match.shot : null, g: b.ghost && match.phase === 'rally', c: match.count, y: [match.you, match.bot] }, duel);
+  }
+  // Whoever joins stays unseen until they've been placed next to the others
+  if (!lob.placed) return;
+  const far = duel !== undefined && !match.a, x = match ? match.px - .3 : me.x, z = match ? match.PZ + .45 : me.z;       // far: across the table, as the others see it
+  online.all(match ? { t: 'at', x: far ? 2 * TABLE.x - x : x, z: far ? 2 * TABLE.z - z : z, yaw: far ? Math.PI : 0, pitch: -.2, duel: true, hits } : { t: 'at', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sit: seat, hits }, duel);
 }, 50);
 
 let last = 0;
@@ -1082,10 +1241,10 @@ function frame(now) {
   if (last) keepPace(now - last);
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
   if (match) duel(dt, now); else walk(dt);
-  movePal(dt);
+  movePals(dt); watch(now);
   // Table button: named after the table you're at. On within 1 m of its edge, off past 1.15 m so it doesn't flicker
   const mb = $('match'), on = mb.classList.contains('near');
-  const [gap, name] = world.tables.map(({ name, area: [a, b, c, d] }) =>
+  const [gap, name] = seat >= 0 ? [0, 'Stand'] : world.tables.filter(t => !t.off).map(({ name, area: [a, b, c, d] }) =>
     [Math.hypot(me.x - Math.max(a, Math.min(b, me.x)), me.z - Math.max(c, Math.min(d, me.z))) - (on && mb.textContent === name ? .15 : 0), name]).sort((p, q) => p[0] - q[0])[0];
   if (gap < 1 && mb.textContent !== name) mb.textContent = name;
   mb.classList.toggle('near', !match && gap < 1);
@@ -1135,6 +1294,7 @@ function startMatch(from, remote = null) {
       const b = match?.ball;
       if (b && (type === 'hit' || type === 'bounce' || type === 'net' || type === 'floor'))
         sound.play(type, { far: Math.max(0, Math.min(1, (match.PZ - b.z) / (match.PZ - match.BZ))), pan: (b.x - TABLE.x) * .5, force: type === 'hit' && who === 'you' ? .75 + .25 * match.power : type === 'floor' ? .7 : 1 });
+      if (match?.count && (type === 'hit' || type === 'bounce')) match.count[type === 'hit' ? 0 : 1]++;
       if (type === 'hit') { $('call').classList.remove('on'); if (who === 'you') { swing = 1; hits++; if (why !== undefined) charge(why); } else botSwing = 1; world.robot.face(level); }
       if (type === 'serve') { world.robot.face(level); if (who === 'you') call('Tap to serve', 4000); else call(`${foe()}'s serve`, 800); }
       if (type === 'point') {
@@ -1155,7 +1315,7 @@ function startMatch(from, remote = null) {
   call('Get ready', 1300);
 }
 function endMatch() {
-  if (match?.remote && match.phase !== 'over') online.send({ t: 'quit' });
+  if (match?.remote && match.phase !== 'over') { online.all({ t: 'done', n: match.n, quit: true }); freeTable(match.n); }
   match = null; world.fire.reset(false); document.body.classList.remove('duel'); $('back').textContent = 'Menu'; $('call').classList.remove('on'); $('tip').classList.add('off');
   for (const o of [world.ball, world.dot, world.robot.root, world.own]) o.visible = false; world.paddle.scale.setScalar(big = 1);
   for (const g of world.signs) g.visible = true; keys.clear();
@@ -1168,8 +1328,8 @@ function sayBoard(won, level) {
 }
 function finish() {
   const { you, bot, goal, target, level } = match, won = you > bot, before = myLevel().n;
-  $('again').hidden = false;
-  if (match.remote) {                          // friend matches count for your level and the leaderboard, not for the bot record
+  $('again').hidden = !!match.remote && !pals.has(rival.id);
+  if (match.remote) { online.all({ t: 'done', n: match.n }); freeTable(match.n);                          // friend matches count for your level and the leaderboard, not for the bot record
     $('overT').textContent = won ? 'You win!' : `${foe()} wins`;
     $('final').textContent = `${you}\u2013${bot}`; $('overNote').textContent = `Online match, first to ${target}`; sayBoard(won, null);
     if (won) { rec.online++; save(); } sayLevel(before); payOut(matchCoins(you, won, null, target));
@@ -1200,7 +1360,7 @@ function duel(dt, now) {
   m.aim += side * 2.4 * dt;
   pad.up *= Math.exp(-5 * dt); m.power = Math.min(1, Math.max(pad.up / 1.6, keys.has('KeyW') || keys.has('ArrowUp') ? .8 : 0));
   if (m.remote || !upright.matches) m.step(dt);            // a friend's match can't be paused
-  if (m.remote && m.quiet > 5) call(`Waiting for ${pal.name || 'your friend'}\u2026`, 400);
+  if (m.remote && m.quiet > 5) call(`Waiting for ${rival?.name || 'your friend'}\u2026`, 400);
   $('sYou').textContent = m.you; $('sBot').textContent = m.bot;
   // Camera stands behind your end and leans with the paddle
   camX += ((m.px - TABLE.x) * .4 - camX) * (1 - Math.exp(-8 * dt));
@@ -1332,7 +1492,9 @@ function holdStill() {
 $('bats').addEventListener('click', () => { if (!world || match) return; holdStill(); shown = style.paddle; showShop(); document.body.classList.add('dressing'); $('shop').showModal(); });
 $('match').addEventListener('click', () => {
   holdStill();
-  if ($('match').textContent === 'Play') { sound.wake(); startDuo(true); }
+  if ($('match').textContent === 'Play') { sound.wake(); wantPlay(); }
+  else if ($('match').textContent === 'Sit') { sitDown(); resume(); }
+  else if ($('match').textContent === 'Stand') { standUp(); resume(); }
   else if ($('match').textContent === 'Online') openOnline();
   else if ($('match').textContent === 'Themes') { showTheme(); document.body.classList.add('dressing'); $('themes').showModal(); }
   else if ($('match').textContent === 'Customize') { showTab(tab); document.body.classList.add('dressing'); $('dress').showModal(); }
@@ -1351,7 +1513,8 @@ for (const row of ['goal', 'level']) $(row).addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) pick(row, [...$(row).children].indexOf(b));
 });
 $('go').addEventListener('click', () => { sound.wake(); opts.close(); startMatch(); });
-$('again').addEventListener('click', () => { sound.wake(); if (match?.remote) startDuo(true); else { $('over').close('again'); startMatch(); } });
+$('again').addEventListener('click', () => { sound.wake(); if (match?.remote) askFor(rival.id); else { $('over').close('again'); startMatch(); } });
+$('vsShut').addEventListener('click', () => $('vs').close()); $('vs').addEventListener('close', () => resume());
 $('leave').addEventListener('click', () => $('over').close());
 $('over').addEventListener('close', () => { if ($('over').returnValue !== 'again') endMatch(); $('over').returnValue = ''; resume(); });
 showRecord(); showLevel();
@@ -1367,13 +1530,13 @@ if (board.name) TABS.Name = [];           // only where the leaderboard gives ou
 let tab = 'Shirt';
 function wearing(k) {                         // what's on now, also when it hasn't been picked
   if (style[k] !== null) return style[k];
-  const top = style.shirt ?? (pal.on && !pal.host ? 1 : 0); return top;
+  const top = style.shirt ?? online.me; return top;
 }
 function showTab(name) {
   tab = name; $('badges').hidden = true; $('dots').hidden = false; $('toBadges').setAttribute('aria-pressed', false); const [k, colors = [], k2, kinds] = TABS[name];
   $('naming').hidden = name !== 'Name'; if (name === 'Name') showName();
   const button = (on, click) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.addEventListener('click', click); return b; };
-  const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); saveStyle(); dress(); online.send({ t: 'style', style }); };
+  const set = (key, i, box) => () => { style[key] = i; [...box.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i)); saveStyle(); dress(); online.all({ t: 'style', style }); };
   [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
   $('kinds').hidden = !kinds; $('kinds').style.gridTemplateColumns = `repeat(${kinds?.length || 1},1fr)`;
   $('kinds').replaceChildren(...(kinds || []).map((t, i) => { const b = button(style[k2] === i, set(k2, i, $('kinds'))); b.textContent = t; return b; }));
@@ -1449,7 +1612,7 @@ function showShop(note = '') {
 }
 const short = price => showShop(`You need ${price - wallet.coins()} more ${price - wallet.coins() === 1 ? 'coin' : 'coins'}. Play matches to earn them!`);
 function bought(note) { sound.play('hit'); showShop(note); }
-function hold(i) { style.paddle = i; saveStyle(); dress(); online.send({ t: 'style', style }); }
+function hold(i) { style.paddle = i; saveStyle(); dress(); online.all({ t: 'style', style }); }
 $('padGet').addEventListener('click', () => {
   if (wallet.owns(shown)) { hold(shown); showShop(); }
   else if (wallet.buy(shown)) { hold(shown); bought(`${PADDLES[shown].name} unlocked!`); }
@@ -1520,14 +1683,14 @@ const canTalk = voice.supported && !!board.rooms; document.body.classList.toggle
 voice.onChange = () => {
   const v = voice.now(), b = $('mic'), h = $('hush');
   b.setAttribute('aria-pressed', v.mic || v.waiting); b.classList.toggle('wait', v.waiting); b.classList.toggle('talk', v.talking); b.setAttribute('aria-label', v.mic || v.waiting ? 'Turn your microphone off' : 'Turn your microphone on');
-  h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', (v.muted ? 'Unmute ' : 'Mute ') + (pal.on && pal.name || 'your friend'));
+  h.setAttribute('aria-pressed', v.muted); h.setAttribute('aria-label', (v.muted ? 'Unmute ' : 'Mute ') + (pals.size > 1 ? 'your friends' : pals.size ? who([...pals.values()][0]).replace(/^Your/, 'your') : 'your friend'));
   nameTags();
 };
 voice.onNote = text => hint(text, 4000);
 $('mic').addEventListener('click', async () => {
   sound.wake(); const first = !asked && !touch && !voice.now().mic; if (first) document.exitPointerLock?.();      // the browser's question needs the mouse
   await voice.toggle(); asked ||= voice.now().mic;
-  if (voice.now().mic && !pal.on && !told) { told = true; hint('Your mic is on. Friends hear you as soon as they join'); }
+  if (voice.now().mic && !pals.size && !told) { told = true; hint('Your mic is on. Friends hear you as soon as they join'); }
   if (!voice.now().mic && /^Your mic is on/.test($('tip').textContent)) $('tip').classList.add('off');
   sound.wake(); if (first) resume(); else world.renderer.domElement.focus({ preventScroll: true });
 });

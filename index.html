@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261228-195840">
+<meta name="version" content="20261228-202847">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -91,7 +91,8 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .pair b{display:block;color:#fff;font:400 26px/1.2 "Lilita One","Arial Black",sans-serif;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 #rooms{display:grid;gap:8px;margin-top:12px;max-height:min(46vh,340px);overflow-y:auto;overscroll-behavior:contain}
 #rooms button,#rooms button:hover,#rooms button:active{display:flex;align-items:center;gap:9px;width:100%;min-height:54px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:20px;text-align:left}
-img.badge{flex:none;display:block}#rooms i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
+#vs{margin:0 auto;max-width:480px}#vsL{display:grid;gap:8px;margin-top:14px}#vsL button,#vsL button:hover,#vsL button:active{display:flex;align-items:center;gap:9px;min-height:58px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:21px;text-align:left}#vsL i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
+img.badge{flex:none;display:block}#rooms small{margin-left:auto;font-size:18px;color:#ffd257;font-variant-numeric:tabular-nums}.crowd{color:#ffd257}.crowd:empty{display:none}#rooms i{padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
 #rooms button:disabled{color:#b98f8c;cursor:default}#rooms button:disabled i{background:none}
 #noRooms:empty{display:none}#net input[type=search]{appearance:none;-webkit-appearance:none}
 #bans{max-width:520px;padding:18px 20px}#bansX,#bansX:hover,#bansX:active{min-height:44px;padding:0 24px;border-radius:22px;color:#fff;background:#ee3b45;font-size:17px}
@@ -289,16 +290,24 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   </div>
   <div data-step="host" hidden>
     <div class="pair"><div>Room name<b id="myName"></b></div><div>Password<b id="myPass"></b></div></div>
-    <p>Tell your friend the password and keep the game open.</p>
+    <p>Tell your friends the password and keep the game open. Up to 4 can play.</p>
+    <p class="crowd"></p>
     <button class="alt home" type="button">Close room</button>
   </div>
   <div data-step="in" hidden>
     <h3>You're in the same basement!</h3>
-    <p><span id="inText"></span> Go to the table marked Play to start a match. Tap the mic at the top to talk.</p>
+    <p><span id="inText"></span> Go to the table marked Play to start a match, or sit in the stands and watch. Tap the mic at the top to talk.</p>
+    <p class="crowd"></p>
     <button class="alt home" type="button">Leave room</button>
   </div>
   <div data-step="none" hidden><p>Online rooms only work on the game's own link, not in this version.</p></div>
   <p id="netMsg" role="status"></p>
+</dialog>
+<!-- Three or more in the room: pick who to play. game.js fills in the names -->
+<dialog id="vs" aria-labelledby="vsT">
+  <header><h2 id="vsT">Who do you want to play?</h2>
+    <button id="vsShut" class="shut" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 2l14 14M16 2L2 16"/></svg></button></header>
+  <div id="vsL" role="group" aria-label="Players"></div>
 </dialog>
 <!-- Clothes rack: customize your character. game.js fills in the tabs and colors -->
 <dialog id="dress" aria-labelledby="dressT">
@@ -343,17 +352,17 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261228-195840"></script>
-<script src="keep.js?v=20261228-195840"></script>
-<script src="names.js?v=20261228-195840"></script>
-<script src="badges.js?v=20261228-195840"></script>
-<script src="board.js?v=20261228-195840"></script>
-<script src="sound.js?v=20261228-195840"></script>
-<script src="themes.js?v=20261228-195840"></script>
-<script src="paddles.js?v=20261228-195840"></script>
-<script src="online.js?v=20261228-195840"></script>
-<script src="voice.js?v=20261228-195840"></script>
-<script src="game.js?v=20261228-195840"></script>
-<script src="update.js?v=20261228-195840"></script>
+<script src="match.js?v=20261228-202847"></script>
+<script src="keep.js?v=20261228-202847"></script>
+<script src="names.js?v=20261228-202847"></script>
+<script src="badges.js?v=20261228-202847"></script>
+<script src="board.js?v=20261228-202847"></script>
+<script src="sound.js?v=20261228-202847"></script>
+<script src="themes.js?v=20261228-202847"></script>
+<script src="paddles.js?v=20261228-202847"></script>
+<script src="online.js?v=20261228-202847"></script>
+<script src="voice.js?v=20261228-202847"></script>
+<script src="game.js?v=20261228-202847"></script>
+<script src="update.js?v=20261228-202847"></script>
 </body>
 </html>

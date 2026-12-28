@@ -1,8 +1,10 @@
-/* Online rooms. One player makes a room with a password, and it shows on everyone's list under that player's name (board.js keeps the list).
-   A friend picks it and types the password. The two phones are introduced by the free PeerJS service and then talk straight to each other.
-   The room's address on that service is worked out from the password, so without it nobody can find or connect to the other phone.
-   Once both are in, game.js uses online.send and online.onData to show each player in the other's basement. */
-const online = { send() {}, onIn() {}, onOut() {}, onData() {}, busy: () => false };
+/* Online rooms, for up to four players. One player makes a room with a password, and it shows on everyone's list under that player's name
+   (board.js keeps the list). A friend picks it and types the password. The phones are introduced by the free PeerJS service and then talk
+   straight to each other. The room's address on that service is worked out from the password, so without it nobody can find or connect to it.
+   Everyone has a number: 0 made the room, 1 to 3 joined. Each phone also connects to every other one; until that works, or if it
+   can't, the messages between two who joined pass through the phone that made the room.
+   game.js uses online.send and the on... functions to show everybody in everybody's basement. */
+const online = { me: 0, MAX: 4, send() {}, all() {}, pc: () => null, onOpen() {}, onClose() {}, onJoin() {}, onLeave() {}, onLine() {}, onData() {}, busy: () => false };
 window.pongOnline = online;
 {
   const $ = id => document.getElementById(id), box = $('net');
@@ -15,12 +17,13 @@ window.pongOnline = online;
     if (!k) { k = Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join(''); try { localStorage.setItem('pong-duels-key', k); } catch {} }
     return k;
   };
-  let live = false, peer = null, link = null, room = null, wait = 0, beat = 0, heard = 0, run = 0;   // room: { pass, salt } if you made it
+  let live = false, peer = null, room = null, wait = 0, beat = 0, run = 0, hid = 0;   // room: { pass, salt } if you made it
+  const links = new Map(), crowd = new Map(), strangers = new Set();       // links: number -> { conn, heard } for open connections. crowd: number -> address of everyone else in the room
 
   const show = name => { for (const s of box.querySelectorAll('[data-step]')) s.hidden = s.dataset.step !== name; };
   const say = (text = '', bad = false) => { $('netMsg').textContent = text; $('netMsg').classList.toggle('bad', bad); };
   // Waiting in your own room: can friends see it?
-  const waiting = () => { if (room && !link) say(rooms.live() ? 'Your room is on the list. Waiting for your friend\u2026' : "Can't reach the room list, so your friend can't see your room yet.", !rooms.live()); };
+  const waiting = () => { if (room) say(!rooms.live() ? "Can't reach the room list, so friends can't see your room yet." : crowd.size >= online.MAX - 1 ? 'Your room is full.' : crowd.size ? 'More friends can still join.' : 'Your room is on the list. Waiting for your friends\u2026', !rooms.live()); };
   const busy = on => { for (const b of box.querySelectorAll('.go')) b.disabled = on; };
 
   let loading = null;
@@ -30,46 +33,95 @@ window.pongOnline = online;
     document.head.append(s);
   });
 
-  online.send = m => { if (live && link?.open) link.send(m); };
-  online.pc = () => link?.peerConnection || null;       // voice.js adds sound to it
-  online.busy = () => !!(room || link);   // update.js waits for this before reloading
-  const out = left => { if (live) { live = false; online.onOut(left); } };
+  online.send = (id, m) => {
+    if (!live) return; const l = links.get(id);
+    if (l?.conn.open) l.conn.send(m); else if (!room && id && crowd.has(id)) links.get(0)?.conn.send({ t: 'via', to: id, m });
+  };
+  online.all = (m, except) => { for (const id of crowd.keys()) if (id !== except) online.send(id, m); };
+  online.pc = id => links.get(id)?.conn.peerConnection || null;       // voice.js adds sound to it
+  online.busy = () => !!(room || live);   // update.js waits for this before reloading
 
-  function drop() {                       // forget everything and hang up
-    out(false);
-    run++; clearTimeout(wait); clearInterval(beat); room = null; link = null; rooms?.close();
-    const p = peer; peer = null; p?.destroy(); busy(false);
+  function drop(lost = false) {           // forget everything and hang up
+    const was = live; live = false; run++; clearTimeout(wait); clearInterval(beat); room = null; rooms?.close();
+    const p = peer; peer = null; p?.destroy(); links.clear(); crowd.clear(); strangers.clear(); online.me = 0; busy(false); if (was) online.onClose(lost);
   }
-  function home(text, bad) { drop(); show('home'); say(text, bad); paint(); }
+  function home(text, bad, lost) { drop(lost); show('home'); say(text, bad); paint(); }
 
-  function joined(conn, text) {
-    link = conn; heard = Date.now(); clearTimeout(wait); clearInterval(beat); busy(false);
+  // You're in a room, your own or a friend's
+  function enter(num) {
+    online.me = num; live = true; clearTimeout(wait); clearInterval(beat); busy(false);
     beat = setInterval(() => {            // phones can vanish without saying goodbye
-      if (conn.open) conn.send({ t: 'ping' });
-      if (document.visibilityState === 'visible' && Date.now() - heard > 45000) lost(conn);
+      const seen = document.visibilityState === 'visible';
+      for (const [id, l] of links) { if (l.conn.open) l.conn.send({ t: 'ping' }); if (seen && Date.now() - l.heard > 45000) cut(id, l.conn); }
     }, 4000);
-    $('inText').textContent = text; show('in'); say();
-    live = true; if (room) rooms.open(room.salt, true); box.close(); online.onIn(!!room);
+    online.onOpen(!!room, num);
   }
-  function lost(conn) {
-    if (link !== conn) return;
-    out(true); clearInterval(beat); link = null; conn.close();
-    if (room) { rooms.open(room.salt, false); show('host'); waiting(); } else home('The connection to the room ended.', true);
+  // A connection to someone in the room works, or stopped working
+  function wire(id, conn) { links.set(id, { conn, heard: Date.now() }); online.onLine(id, true); }
+  function cut(id, conn) {
+    if (links.get(id)?.conn !== conn) return;
+    links.delete(id); online.onLine(id, false); conn.close();
+    if (room) leave(id); else if (!id) home('The connection to the room ended.', true, true);
+  }
+  function leave(id) {
+    if (!crowd.delete(id)) return;
+    const l = links.get(id); if (l) { links.delete(id); online.onLine(id, false); l.conn.close(); }
+    online.onLeave(id); if (room) { online.all({ t: 'gone', id }); rooms.open(room.salt, crowd.size + 1); waiting(); }
+  }
+  const goodId = id => Number.isInteger(id) && id > 0 && id < online.MAX && id !== online.me;
+  function got(id, conn, m) {
+    const l = links.get(id); if (!m || typeof m !== 'object' || l?.conn !== conn) return;
+    l.heard = Date.now(); if (m.t === 'ping') return;
+    if (m.t === 'via') { if (room && m.to !== id && crowd.has(m.to) && m.m && typeof m.m === 'object') online.send(m.to, { t: 'from', id, m: m.m }); return; }      // passing it on
+    if (!room && !id) {
+      if (m.t === 'from') { if (goodId(m.id) && crowd.has(m.id) && m.m && typeof m.m === 'object') online.onData(m.id, m.m); return; }
+      if (m.t === 'gone') { if (goodId(m.id)) leave(m.id); return; }
+      if (m.t === 'new') { if (goodId(m.id) && typeof m.peer === 'string') { leave(m.id); crowd.set(m.id, m.peer); online.onJoin(m.id, true); dial(m.id); } return; }
+    }
+    online.onData(id, m);
+  }
+
+  // Who else is in, by name, on the panel
+  online.crowd = text => { for (const p of box.querySelectorAll('.crowd')) p.textContent = text; };
+
+  /* ----- straight connections between two who joined. Whoever was there first calls ----- */
+  function dial(id, tries = 3) {
+    const to = crowd.get(id), mine = run; if (!to || !peer || peer.destroyed || links.has(id)) return;
+    const again = () => { if (tries > 1) setTimeout(() => { if (mine === run && crowd.get(id) === to) dial(id, tries - 1); }, 4000); };
+    if (peer.disconnected) { again(); return; }
+    let over = false; const conn = peer.connect(to, { reliable: true }), end = () => { if (over) return; over = true; cut(id, conn); again(); };
+    conn.on('open', () => { if (mine === run && crowd.get(id) === to && !links.has(id)) wire(id, conn); else conn.close(); });
+    conn.on('data', m => got(id, conn, m)); conn.on('close', end); setTimeout(() => { if (!conn.open) { conn.close(); end(); } }, 12000);
+  }
+  // Someone calls: only people the room told us about get in
+  function adopt(conn) {
+    for (const [id, to] of crowd) if (id && to === conn.peer) { strangers.delete(conn); if (conn.open) { links.delete(id); wire(id, conn); } return; }
+  }
+  function called(conn) {
+    if (!live) { conn.close(); return; }
+    strangers.add(conn); conn.on('open', () => adopt(conn)); conn.on('data', m => { for (const [id, l] of links) if (l.conn === conn) { got(id, conn, m); return; } });
+    conn.on('close', () => { strangers.delete(conn); for (const [id, l] of links) if (l.conn === conn) { cut(id, conn); return; } });
+    setTimeout(() => { if (strangers.delete(conn)) conn.close(); }, 10000);
   }
 
   /* ----- making a room ----- */
   function greet(conn) {
-    let wrong = 0, inside = false;
-    conn.on('open', () => conn.send(link ? { t: 'full' } : { t: 'lock' }));
+    let wrong = 0, num = 0; const full = () => crowd.size >= online.MAX - 1;       // num: their number once they're in
+    conn.on('open', () => conn.send(full() ? { t: 'full' } : { t: 'lock' }));
     conn.on('data', m => {
       if (!m || typeof m !== 'object' || !room) return;
-      if (inside) { heard = Date.now(); if (link === conn) online.onData(m); return; }
+      if (num) { got(num, conn, m); return; }
       if (m.t !== 'pass' || wrong >= TRIES) return;
-      if (link) { conn.send({ t: 'full' }); return; }
-      if (typeof m.pass === 'string' && plain(m.pass) === plain(room.pass)) { inside = true; conn.send({ t: 'in' }); joined(conn, 'Your friend is in the room.'); }
+      if (full()) { conn.send({ t: 'full' }); return; }
+      if (typeof m.pass === 'string' && plain(m.pass) === plain(room.pass)) {
+        for (num = 1; crowd.has(num);) num++;
+        conn.send({ t: 'in', you: num, who: [...crowd] }); online.all({ t: 'new', id: num, peer: conn.peer });
+        const first = !crowd.size; crowd.set(num, conn.peer); rooms.open(room.salt, crowd.size + 1); waiting(); if (first) box.close();
+        wire(num, conn); online.onJoin(num, true);
+      }
       else { wrong++; conn.send({ t: 'no', left: TRIES - wrong }); if (wrong >= TRIES) setTimeout(() => conn.close(), 600); }
     });
-    conn.on('close', () => lost(conn));
+    conn.on('close', () => { if (num) cut(num, conn); });
   }
   async function make(pass) {
     drop(); const mine = run; busy(true); say('Making your room…');
@@ -81,7 +133,7 @@ window.pongOnline = online;
     wait = setTimeout(() => { if (mine === run) { drop(); say("Couldn't reach the online service. Try again.", true); } }, 15000);
     p.on('open', () => {
       if (mine !== run || room) return;
-      clearTimeout(wait); room = { pass, salt }; rooms.open(salt, false); busy(false);
+      clearTimeout(wait); room = { pass, salt }; rooms.open(salt, 1); enter(0);
       $('myName').textContent = board.name(); $('myPass').textContent = pass; show('host'); waiting();
     });
     p.on('connection', greet);
@@ -93,14 +145,13 @@ window.pongOnline = online;
     });
   }
   // Leaving to text a friend the password cuts the phone off from the service, so check back in on return
-  let hid = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') { hid = Date.now(); if (!link) rooms?.away(true); return; }       // off the list while nobody can join
-    heard = Date.now(); rooms?.away(false);
-    if (room && peer && !peer.destroyed && Date.now() - hid > 3000) { if (!peer.disconnected) peer.disconnect(); peer.reconnect(); }
+    if (document.visibilityState !== 'visible') { hid = Date.now(); if (!crowd.size) rooms?.away(true); return; }       // off the list while nobody can join
+    for (const l of links.values()) l.heard = Date.now(); rooms?.away(false);
+    if (live && peer && !peer.destroyed && Date.now() - hid > 3000) { if (!peer.disconnected) peer.disconnect(); peer.reconnect(); }
   });
 
-  addEventListener('pagehide', () => { if (live) link?.close(); rooms?.close(); });      // tell your friend right away
+  addEventListener('pagehide', () => { if (live) for (const l of links.values()) l.conn.close(); rooms?.close(); });      // tell your friends right away
 
   /* ----- the list ----- */
   let pick = null, drawn = '';                            // pick: the room you're typing a password for
@@ -109,12 +160,12 @@ window.pongOnline = online;
     if (!rooms) return;
     const all = rooms.list(), q = bare($('name').value), some = all.filter(r => bare(r.name).includes(q));
     $('noRooms').textContent = some.length ? '' : all.length ? 'No room with that name.' : rooms.live() ? 'No rooms open right now. Make one!' : rooms.waiting() ? 'Looking for rooms\u2026' : "Can't reach the room list. Check your connection.";
-    const now = JSON.stringify(some.map(r => [r.id, r.name, r.full, r.badge])); if (now === drawn) return;      // so a tap is never lost to a redraw
+    const now = JSON.stringify(some.map(r => [r.id, r.name, r.n, r.badge])); if (now === drawn) return;      // so a tap is never lost to a redraw
     drawn = now; const at = $('rooms').scrollTop;
     $('rooms').replaceChildren(...some.map(r => {
-      const b = document.createElement('button'), name = document.createElement('span'), go = document.createElement('i'), row = document.createElement('div');
+      const b = document.createElement('button'), name = document.createElement('span'), go = document.createElement('i'), row = document.createElement('div'), n = document.createElement('small');
       b.type = 'button'; b.disabled = r.full; name.textContent = r.name; go.textContent = r.full ? 'Full' : 'Join'; row.setAttribute('role', 'listitem');
-      b.append(name); if (r.badge) b.append(badgeImg(r.badge, 22)); b.append(go); row.append(b);
+      b.append(name); if (r.badge) b.append(badgeImg(r.badge, 22)); n.textContent = `${r.n}/${online.MAX}`; n.setAttribute('aria-label', `${r.n} of ${online.MAX} players`); b.append(n, go); row.append(b);
       b.addEventListener('click', () => { pick = r; $('found').textContent = r.name; $('pass').value = ''; show('pass'); say(); $('pass').focus(); });
       return row;
     }));
@@ -133,27 +184,32 @@ window.pongOnline = online;
     if (now.full) { fail(name + "'s room is full."); return; }
     try { await load(); } catch { fail("Couldn't load the online part. Check your connection."); return; }
     const address = await addressOf(id, now.salt, pass); if (mine !== run) return;
-    let reached = false;
+    let reached = false, inside = false;
     const p = peer = new Peer({ debug: 0 });
     wait = setTimeout(() => fail(reached ? name + "'s phone isn't answering. Ask your friend to keep the game open on their screen." : "Couldn't reach the online service. Try again."), 15000);
     p.on('error', e => {
-      if (mine !== run) return;
+      if (mine !== run || inside) return;        // once you're in, a hiccup in the introducing doesn't matter
       if (e.type !== 'peer-unavailable') { fail("Couldn't connect. Try again."); return; }
       if (rooms.get(id)) { fail('Wrong password. Try again.'); $('pass').value = ''; } else fail(gone);
     });
+    p.on('connection', called);
+    p.on('disconnected', () => setTimeout(() => { if (mine === run && inside && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
     p.on('open', () => {
-      if (mine !== run) return;
+      if (mine !== run || reached) return;
       reached = true; const conn = p.connect(address, { reliable: true });
-      let inside = false;
       conn.on('data', m => {
         if (mine !== run || !m || typeof m !== 'object') return;
-        if (m.t === 'lock') conn.send({ t: 'pass', pass });
+        if (inside) got(0, conn, m);
+        else if (m.t === 'lock') conn.send({ t: 'pass', pass });
         else if (m.t === 'full') fail(name + "'s room is full.");
         else if (m.t === 'no') fail('Wrong password. Try again.');
-        else if (m.t === 'in') { inside = true; joined(conn, "You're in " + name + "'s room."); }
-        else if (inside) { heard = Date.now(); if (link === conn) online.onData(m); }
+        else if (m.t === 'in' && goodId(m.you) && Array.isArray(m.who)) {
+          inside = true; crowd.set(0, ''); for (const v of m.who.slice(0, 2)) if (Array.isArray(v) && goodId(v[0]) && v[0] !== m.you && typeof v[1] === 'string') crowd.set(...v);
+          show('in'); say(); box.close(); enter(m.you); wire(0, conn); for (const id of crowd.keys()) online.onJoin(id, false);
+          for (const c of [...strangers]) adopt(c);
+        }
       });
-      conn.on('close', () => { if (inside) lost(conn); else fail('The room closed.'); });
+      conn.on('close', () => { if (inside) cut(0, conn); else fail('The room closed.'); });
     });
   }
 
@@ -170,10 +226,10 @@ window.pongOnline = online;
   $('toMake').addEventListener('click', () => { drop(); $('willBe').textContent = board.name(); show('make'); say(); });
   for (const b of box.querySelectorAll('.home')) b.addEventListener('click', () => home());
   $('netShut').addEventListener('click', () => box.close());
-  box.addEventListener('close', () => { if (!room && !link) home(); });     // an open room stays open while you walk around
+  box.addEventListener('close', () => { if (!live) home(); });     // an open room stays open while you walk around
 
   window.openOnline = () => {
-    if (window.claude) { show('none'); say(); } else if (!room && !link) { $('name').value = ''; home(); } else if (room) $('myName').textContent = board.name();
+    if (window.claude) { show('none'); say(); } else if (!live) { $('name').value = ''; home(); } else if (room) $('myName').textContent = board.name();
     box.showModal();
   };
 }

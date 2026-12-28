@@ -8,7 +8,7 @@ const pointsFor = level => level === null ? ONLINE_POINTS : WIN_POINTS[level], M
 // - phones remember the top rows and put them back if a server forgets or someone wipes them
 // - points must fit the wins, and the matches must fit in the time since that player started
 // A made-up score that passes those checks is still possible. Put its id in BANNED to take it off the wall.
-const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v1/', BAN_TOPIC = 'pong-duels-bans/v2/', HERE_TOPIC = 'pong-duels-here/v1/', NAME_TOPIC = 'pong-duels-names/v1/', OG_TOPIC = 'pong-duels-og/v1/', MOVE_TOPIC = 'pong-duels-moves/v1/';
+const SERVERS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], ROOM_TOPIC = 'pong-duels-wall/v1/', LIST_TOPIC = 'pong-duels-rooms/v2/', BAN_TOPIC = 'pong-duels-bans/v2/', HERE_TOPIC = 'pong-duels-here/v1/', NAME_TOPIC = 'pong-duels-names/v1/', OG_TOPIC = 'pong-duels-og/v1/', MOVE_TOPIC = 'pong-duels-moves/v1/';
 const BANNED = [], OPENED = Date.UTC(2026, 11, 25);
 // Players banned from the whole game. A name here counts only for players who started before BAN_BEFORE, so someone new can use it.
 // (lower case). The owner's phone turns it into a signed ban on that player's id, which stays when they change their name.
@@ -381,7 +381,7 @@ const board = window.claude?.use ? (() => {
     return { name: nameOf(d), badge: () => badgeOf(d) };
   }
   /* ----- the list of open rooms -----
-     A phone with an open room says so every 15 seconds: { k: public key, r: [time, full, a, b, n], x: the room's salt, w: typed name,
+     A phone with an open room says so every 15 seconds: { k: public key, r: [time, how many are in, a, b, n], x: the room's salt, w: typed name,
      o: owner's stamp, s: signature }. No word from it for a minute and the room is off the list. The password is never in there. */
   const rooms = (() => {
     const LIFE = 60000, all = new Map(); let mine = null, last = '', timer, changed = () => {};      // all: player id -> room
@@ -391,7 +391,7 @@ const board = window.claude?.use ? (() => {
     async function say() {
       clearTimeout(timer); const now = mine; if (!now) return;
       timer = setTimeout(say, 15000);
-      await ready(); const r = [Date.now(), now.full ? 1 : 0, me.a, me.b, me.n], w = me.own ? undefined : me.w;
+      await ready(); const r = [Date.now(), now.count, me.a, me.b, me.n], w = me.own ? undefined : me.w;
       const key = await crypto.subtle.importKey('jwk', me.key, EC, false, ['sign']), s = b64(await crypto.subtle.sign(SIGN, key, text(r, now.salt, w)));
       if (mine !== now) return;
       last = JSON.stringify({ k: me.pub, r, x: now.salt, w, o: me.own, g: me.g, s }); for (const ws of links.values()) publish(ws, me.id, last, LIST_TOPIC);
@@ -404,18 +404,18 @@ const board = window.claude?.use ? (() => {
         if (body.length > 600 || (all.size > 300 && !all.has(id))) return;
         const { k, r, x, w, o, g, s } = JSON.parse(body), now = Date.now();
         if (!Array.isArray(r) || r.length !== 5 || !r.every(v => Number.isSafeInteger(v) && v >= 0) || !/^[0-9a-z]{8,40}$/.test(x)) return;
-        const [t, full, a, b, n] = r;
+        const [t, count, a, b, n] = r; if (count < 1 || count > 4) return;
         if (kept && now - t > 36e5) { publish(ws, id, '', LIST_TOPIC); return; }        // left behind by a phone that never said goodbye
         if (t > now + 6e5 || t < now - (kept ? LIFE : 6e5) || t <= all.get(id)?.t || !NAME_A[a] || !NAME_B[b] || n < 1 || n > 99 || bans.get(id)?.on || rows.has(id) && banned(rows.get(id)) || await idOf(k) !== id) return;
         if (!await crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(k), EC, false, ['verify']), raw(s), text(r, x, w))) return;
         const own = typeof o === 'string' && await isOwner(o, id).catch(() => false);
         if (t <= all.get(id)?.t) return;
-        all.set(id, { id, salt: x, full: !!full, own, t, at: Date.now(), who: { id, a, b, n, own, w: typeof w === 'string' ? names.check(w).name : '', g: picked(g) } }); tell();
+        all.set(id, { id, salt: x, n: count, full: count >= 4, own, t, at: Date.now(), who: { id, a, b, n, own, w: typeof w === 'string' ? names.check(w).name : '', g: picked(g) } }); tell();
       } catch {}
     }
     return {
       take, drop(id) { if (bans.get(id)?.on && all.delete(id)) tell(); }, linked(ws) { if (ws && last) publish(ws, me.id, last, LIST_TOPIC); changed(); }, refresh: () => say().catch(() => {}),
-      open(salt, full) { mine = { salt, full }; say().catch(() => {}); }, close() { if (mine) { mine = null; hush(); } },
+      open(salt, count) { mine = { salt, count }; say().catch(() => {}); }, close() { if (mine) { mine = null; hush(); } },
       away(on) { if (mine) on ? hush() : say().catch(() => {}); },
       list: () => [...all.values()].map(r => { const d = { ...r.who, born: rows.get(r.id)?.born }; return { ...r, name: nameOf(d), badge: badgeOf(d) }; }).sort((p, q) => p.full - q.full || p.name.localeCompare(q.name)), get: id => all.get(id),
       live: () => links.size > 0, waiting: () => state === 'wait', onChange(f) { changed = f; }
