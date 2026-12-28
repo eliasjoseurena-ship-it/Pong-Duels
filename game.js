@@ -1283,6 +1283,8 @@ function controls(cv) {
   });
   // P: the paddle shop
   addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && playing && !match && !document.querySelector('dialog[open]')) $('bats').click(); });
+  // B: the owner's ban hammer
+  addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && playing && !match && !$('hammer').hidden && !document.querySelector('dialog[open]')) { e.preventDefault(); $('hammer').click(); } });
   // M: your mic. N: mute your friend
   addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || !canTalk || document.querySelector('dialog[open]')) return;
@@ -1398,14 +1400,14 @@ function myBadge() { const id = board.badge(); $('myBadge').replaceChildren(...(
 // The leaderboard or an OG badge changed: that can change who wears what
 function badgesChanged() {
   if (!board.badge) return;
-  nameTags(); if (!$('naming').hidden) myBadge();
+  nameTags(); if (!$('naming').hidden) myBadge(); if ($('bans').open) showBans();
   if (!$('badges').hidden && badgesDrawn !== board.badge() + Object.keys(HAVE).filter(hasBadge)) showBadges();
 }
 if (board.badge) $('toBadges').addEventListener('click', showBadges); else $('toBadges').hidden = true;      // only where the leaderboard gives out names
 $('tabs').style.gridTemplateColumns = `repeat(${Object.keys(TABS).length},1fr)`;
 $('tabs').append(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', () => showTab(t)); return b; }));
 // The owner's name is fixed, so there is nothing to roll or type once it's on
-function showName() { $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); myBadge(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
+function showName() { showHammer(); $('myTag').textContent = board.name(); $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = board.owner(); myBadge(); $('fCode').hidden = true; $('codeSays').textContent = ''; }
 $('hasCode').addEventListener('click', () => { $('fName').hidden = $('reroll').hidden = $('hasCode').hidden = true; $('fCode').hidden = false; $('code').focus(); });
 $('fCode').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('code').value.trim()) return;
@@ -1484,7 +1486,7 @@ function paintSkills() {
 }
 addEventListener('keydown', e => { if (match && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && (e.code === 'KeyQ' || e.code === 'KeyE')) useSkill(skills[e.code === 'KeyQ' ? 0 : 1]); });
 
-for (const d of [opts, $('net'), $('dress'), $('themes'), $('shop')]) d.addEventListener('close', resume);
+for (const d of [opts, $('net'), $('dress'), $('themes'), $('shop'), $('bans')]) d.addEventListener('close', resume);
 
 /* ---------- settings, from the main menu ---------- */
 const SLIDERS = { volume: v => v ? Math.round(v * 100) + '%' : 'Off', voice: v => v ? Math.round(v * 100) + '%' : 'Off', look: v => Math.round(v * 100) + '%', paddle: v => Math.round(v * 100) + '%', fov: v => v + '\u00b0' };
@@ -1536,6 +1538,36 @@ const sayLost = () => { if (news && playing && !match) { hint(news, 5000); news 
 board.onLost?.((old, now) => { news = `Someone already had the name ${old}. You're ${now} now`; showName(); dress(); sayName(); sayLost(); });
 board.onMe?.(() => { dress(); sayName(); badgesChanged(); });
 // Banned players get a sign instead of the game. Reloading ends whatever they were in the middle of: match, room and mic
+/* ---------- the owner's ban hammer ---------- */
+// A ban is signed by the owner's phone (see board.js), so for anyone else these buttons would do nothing
+function showHammer() { $('hammer').hidden = !board.owner?.() || !board.players; }
+let sure = null, sureTimer;                    // the player whose Ban button was tapped once
+function showBans() {
+  const q = $('bansQ').value.trim().toLowerCase(), all = board.players(), some = all.filter(p => p.name.toLowerCase().includes(q)), at = $('bans').scrollTop;
+  if (!some.length) $('bansSay').textContent = all.length ? 'No player with that name' : 'No players found yet. Give it a few seconds';
+  else if (/^No /.test($('bansSay').textContent)) $('bansSay').textContent = '';
+  $('bansL').replaceChildren(...[...some.filter(p => !p.banned), ...some.filter(p => p.banned)].slice(0, 60).map(p => {
+    const row = document.createElement('div'), name = document.createElement('span'), pts = document.createElement('small'), b = document.createElement('button');
+    row.setAttribute('role', 'listitem'); row.classList.toggle('out', p.banned); name.textContent = p.name; pts.textContent = p.pts ? `${p.pts} ${p.pts === 1 ? 'point' : 'points'}` : '';
+    b.type = 'button'; b.textContent = p.banned ? 'Unban' : sure === p.id ? 'Sure?' : 'Ban'; b.classList.toggle('sure', sure === p.id); b.setAttribute('aria-label', `${b.textContent} ${p.name}`);
+    b.addEventListener('click', () => useHammer(p)); row.append(name); if (p.badge) row.append(badgeImg(p.badge, 22)); row.append(pts, b); return row;
+  }));
+  $('bans').scrollTop = at;
+}
+async function useHammer(p) {
+  clearTimeout(sureTimer);
+  if (!p.banned && sure !== p.id) { sure = p.id; sureTimer = setTimeout(() => { sure = null; showBans(); }, 4000); showBans(); return; }      // the first tap only asks
+  sure = null;
+  if (!await board.ban(p.id, !p.banned).catch(() => false)) { $('bansSay').textContent = "That didn't work. Try again"; return; }
+  $('bansSay').textContent = p.banned ? `${p.name} can play again` : `${p.name} is banned`; showBans();
+  if (p.banned) return;
+  $('slam').classList.remove('on'); $('bansL').classList.remove('hit'); void $('slam').offsetWidth; $('slam').classList.add('on');
+  setTimeout(() => { sound.play('slam'); $('bansL').classList.add('hit'); }, calm ? 0 : 440); setTimeout(() => $('slam').classList.remove('on'), 1300);
+}
+$('hammer').addEventListener('click', () => { if (!world || match) return; holdStill(); sound.wake(); sure = null; $('bansQ').value = $('bansSay').textContent = ''; showBans(); $('bans').showModal(); $('bansX').focus(); });
+$('bansQ').addEventListener('input', showBans);
+$('bansX').addEventListener('click', () => $('bans').close());
+showHammer();
 document.body.classList.toggle('banned', !!board.banned?.()); board.onBan?.(() => location.reload());
 if (board.isCalled) { const got = wallet.open(board.isCalled); if (got) { news = `You got ${got} coins from Elias!`; showCoins(); } }
 board.connect();

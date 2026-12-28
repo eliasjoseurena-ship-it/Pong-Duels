@@ -171,7 +171,7 @@ const board = window.claude?.use ? (() => {
     return {
       take, tell, fits, settle, onLost(f) { onLost = f; },
       taken(w) { const key = names.key(w); return RANDOM.test(w) || !fits(w, me.id) || [...rows.values()].some(r => r.id !== me.id && !r.own && r.w && names.key(r.w) === key && fits(r.w, r.id)); },
-      load() { for (const [id, text] of get(KEPT) || []) take(id, text); }, list: () => [...all].map(([id, c]) => [id, c.text])
+      load() { for (const [id, text] of get(KEPT) || []) take(id, text); }, list: () => [...all].map(([id, c]) => [id, c.text]), named: () => [...all].filter(([, c]) => c.key).map(([id, c]) => [id, JSON.parse(c.text).w])
     };
   })();
 
@@ -323,6 +323,17 @@ const board = window.claude?.use ? (() => {
     }
     return m;
   }
+  // Everyone the owner's phone knows by name, for the ban hammer: who has a win, typed a name, has a room open or was in a room with us
+  const met = new Map();
+  function players() {
+    const all = new Map(claims.named().filter(([id, w]) => claims.fits(w, id)).map(([id, w]) => [id, { name: w, pts: 0, badge: '' }]));
+    for (const [id, d] of met) all.set(id, { name: nameOf(d), pts: 0, badge: badgeOf(d) });
+    for (const r of rooms.list()) all.set(r.id, { name: r.name, pts: 0, badge: r.badge });
+    for (const r of rows.values()) all.set(r.id, { name: r.own ? '' : nameOf(r), pts: r.pts, badge: badgeOf(r) });
+    for (const [id, b] of bans) if (b.on && !all.has(id)) all.set(id, { name: 'Someone', pts: 0, badge: '' });
+    all.delete(me.id);
+    return [...all].filter(([, p]) => p.name && p.badge !== 'check').map(([id, p]) => ({ id, ...p, banned: bans.has(id) ? bans.get(id).on : rows.has(id) && banned(rows.get(id)) })).sort((p, q) => q.pts - p.pts || p.name.localeCompare(q.name));
+  }
   // Reads a friend's answer: { name, badge() }, or null if it makes no sense
   async function meet(m, q) {
     const [a, b, n] = Array.isArray(m.d) ? m.d : [];
@@ -330,6 +341,7 @@ const board = window.claude?.use ? (() => {
     const prove = async () => await crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', raw(m.k), EC, false, ['verify']), raw(m.s), answer(q)) ? idOf(m.k) : null;
     const id = m.k && m.s ? await prove().catch(() => null) : null, own = !!id && !!m.o && await isOwner(m.o, id).catch(() => false);
     const d = { id, a, b, n, own, w: typeof m.w === 'string' ? names.check(m.w).name : '', g: picked(m.g), born: rows.get(id)?.born };
+    if (id && !own) met.set(id, d);
     return { name: nameOf(d), badge: () => badgeOf(d) };
   }
   /* ----- the list of open rooms -----
@@ -415,5 +427,5 @@ const board = window.claude?.use ? (() => {
     for (const url of SERVERS) link(url);
   }
   was = out();
-  return { hosted: true, ban, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, isCalled, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
+  return { hosted: true, ban, players, banned: () => was, onBan(f) { onBan = f; }, og: () => isOg(me), first: () => isFirst(me), badge: () => badgeOf(me), wear, isCalled, onMe(f) { onMe = f; }, onLost: claims.onLost, giveOg: ogMarks.give, connect, add, rooms, active, rename, claim, hello, meet, id: async () => { await ready(); put(KEY, me); return me.id; }, owner: () => !!me.own, name: () => nameOf(me), onChange(f) { draw = f; f(view()); } };
 })();

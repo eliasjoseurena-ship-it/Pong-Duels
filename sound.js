@@ -16,6 +16,7 @@ const sound = (() => {
     hit:    { tone: 780,  len: .075, gain: .5,  hiss: .55, band: 1500 },   // rubber and wood
     bounce: { tone: 1450, len: .045, gain: .34, hiss: .3,  band: 3200 },   // table top
     floor:  { tone: 420,  len: .06,  gain: .16, hiss: .3,  band: 700 },    // carpet
+    slam:   { tone: 85,   len: .32,  gain: .9,  hiss: .8,  band: 380 },    // the ban hammer
     net:    { tone: 170,  len: .11,  gain: .3,  hiss: .9,  band: 900 }
   };
   // far: 0 at your end to 1 at the bot's end. pan: -1 left to 1 right. force: 0 to 1
