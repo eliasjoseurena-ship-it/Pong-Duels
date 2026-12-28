@@ -24,7 +24,7 @@ window.pongOnline = online;
   const say = (text = '', bad = false) => { $('netMsg').textContent = text; $('netMsg').classList.toggle('bad', bad); };
   // Waiting in your own room: can friends see it?
   const waiting = () => { if (room) say(!rooms.live() ? "Can't reach the room list, so friends can't see your room yet." : crowd.size >= online.MAX - 1 ? 'Your room is full.' : crowd.size ? 'More friends can still join.' : 'Your room is on the list. Waiting for your friends\u2026', !rooms.live()); };
-  const busy = on => { for (const b of box.querySelectorAll('.go')) b.disabled = on; };
+  const busy = on => { for (const b of box.querySelectorAll('.go,#noPass')) b.disabled = on; };
 
   let loading = null;
   const load = () => loading ||= new Promise((ok, no) => {
@@ -66,7 +66,7 @@ window.pongOnline = online;
   function leave(id) {
     if (!crowd.delete(id)) return;
     const l = links.get(id); if (l) { links.delete(id); online.onLine(id, false); l.conn.close(); }
-    online.onLeave(id); if (room) { online.all({ t: 'gone', id }); rooms.open(room.salt, crowd.size + 1); waiting(); }
+    online.onLeave(id); if (room) { online.all({ t: 'gone', id }); rooms.open(room.salt, crowd.size + 1, !room.pass); waiting(); }
   }
   const goodId = id => Number.isInteger(id) && id > 0 && id < online.MAX && id !== online.me;
   function got(id, conn, m) {
@@ -116,7 +116,7 @@ window.pongOnline = online;
       if (typeof m.pass === 'string' && plain(m.pass) === plain(room.pass)) {
         for (num = 1; crowd.has(num);) num++;
         conn.send({ t: 'in', you: num, who: [...crowd] }); online.all({ t: 'new', id: num, peer: conn.peer });
-        const first = !crowd.size; crowd.set(num, conn.peer); rooms.open(room.salt, crowd.size + 1); waiting(); if (first) box.close();
+        const first = !crowd.size; crowd.set(num, conn.peer); rooms.open(room.salt, crowd.size + 1, !room.pass); waiting(); if (first) box.close();
         wire(num, conn); online.onJoin(num, true);
       }
       else { wrong++; conn.send({ t: 'no', left: TRIES - wrong }); if (wrong >= TRIES) setTimeout(() => conn.close(), 600); }
@@ -133,8 +133,8 @@ window.pongOnline = online;
     wait = setTimeout(() => { if (mine === run) { drop(); say("Couldn't reach the online service. Try again.", true); } }, 15000);
     p.on('open', () => {
       if (mine !== run || room) return;
-      clearTimeout(wait); room = { pass, salt }; rooms.open(salt, 1); enter(0);
-      $('myName').textContent = board.name(); $('myPass').textContent = pass; show('host'); waiting();
+      clearTimeout(wait); room = { pass, salt }; rooms.open(salt, 1, !pass); enter(0);
+      $('myName').textContent = board.name(); $('myPass').textContent = pass || 'None'; $('tellPass').textContent = pass ? 'Tell your friends the password and keep the game open.' : 'Anyone can join from the list. Keep the game open.'; show('host'); waiting();
     });
     p.on('connection', greet);
     p.on('disconnected', () => setTimeout(() => { if (mine === run && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
@@ -160,13 +160,13 @@ window.pongOnline = online;
     if (!rooms) return;
     const all = rooms.list(), q = bare($('name').value), some = all.filter(r => bare(r.name).includes(q));
     $('noRooms').textContent = some.length ? '' : all.length ? 'No room with that name.' : rooms.live() ? 'No rooms open right now. Make one!' : rooms.waiting() ? 'Looking for rooms\u2026' : "Can't reach the room list. Check your connection.";
-    const now = JSON.stringify(some.map(r => [r.id, r.name, r.n, r.badge])); if (now === drawn) return;      // so a tap is never lost to a redraw
+    const now = JSON.stringify(some.map(r => [r.id, r.name, r.n, r.open, r.badge])); if (now === drawn) return;      // so a tap is never lost to a redraw
     drawn = now; const at = $('rooms').scrollTop;
     $('rooms').replaceChildren(...some.map(r => {
       const b = document.createElement('button'), name = document.createElement('span'), go = document.createElement('i'), row = document.createElement('div'), n = document.createElement('small');
       b.type = 'button'; b.disabled = r.full; name.textContent = r.name; go.textContent = r.full ? 'Full' : 'Join'; row.setAttribute('role', 'listitem');
-      b.append(name); if (r.badge) b.append(badgeImg(r.badge, 22)); n.textContent = `${r.n}/${online.MAX}`; n.setAttribute('aria-label', `${r.n} of ${online.MAX} players`); b.append(n, go); row.append(b);
-      b.addEventListener('click', () => { pick = r; $('found').textContent = r.name; $('pass').value = ''; show('pass'); say(); $('pass').focus(); });
+      b.append(name); if (r.badge) b.append(badgeImg(r.badge, 22)); n.textContent = `${r.n}/${online.MAX}`; n.setAttribute('aria-label', `${r.n} of ${online.MAX} players`); if (r.open) { const free = document.createElement('em'); free.textContent = 'No password'; b.append(free); } b.append(n, go); row.append(b);
+      b.addEventListener('click', () => { pick = r; if (r.open) { join(''); return; } $('found').textContent = r.name; $('pass').value = ''; show('pass'); say(); $('pass').focus(); });
       return row;
     }));
     $('rooms').scrollTop = at;
@@ -180,7 +180,7 @@ window.pongOnline = online;
     drop(); const mine = run, { id, name } = pick; busy(true); say('Joining\u2026');
     const fail = text => { if (mine === run) { drop(); say(text, true); } };
     const gone = name + "'s room isn't open right now. Ask your friend to keep the game open on their screen.";
-    const now = rooms.get(id); if (!now) { fail(gone); return; }
+    const now = rooms.get(id), open = pick.open; if (!now) { fail(gone); return; }
     if (now.full) { fail(name + "'s room is full."); return; }
     try { await load(); } catch { fail("Couldn't load the online part. Check your connection."); return; }
     const address = await addressOf(id, now.salt, pass); if (mine !== run) return;
@@ -190,7 +190,7 @@ window.pongOnline = online;
     p.on('error', e => {
       if (mine !== run || inside) return;        // once you're in, a hiccup in the introducing doesn't matter
       if (e.type !== 'peer-unavailable') { fail("Couldn't connect. Try again."); return; }
-      if (rooms.get(id)) { fail('Wrong password. Try again.'); $('pass').value = ''; } else fail(gone);
+      if (!open && rooms.get(id)) { fail('Wrong password. Try again.'); $('pass').value = ''; } else fail(gone);
     });
     p.on('connection', called);
     p.on('disconnected', () => setTimeout(() => { if (mine === run && inside && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
@@ -214,6 +214,11 @@ window.pongOnline = online;
   }
 
   /* ----- the panel ----- */
+  // It sits in the middle, and moves up while you type so the phone keyboard doesn't cover it
+  if (matchMedia('(pointer: coarse)').matches) {
+    box.addEventListener('focusin', e => { if (e.target.tagName === 'INPUT') box.classList.add('typing'); });
+    box.addEventListener('focusout', () => setTimeout(() => { if (!box.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') box.classList.remove('typing'); }, 350));      // not before the tap that ended the typing has landed
+  }
   const form = (id, f) => $(id).addEventListener('submit', e => { e.preventDefault(); f(); });
   form('fPass', () => {
     const pass = $('pass').value.trim(); if (!pass) { say('Type the password your friend gave you.', true); return; }
@@ -223,6 +228,7 @@ window.pongOnline = online;
     const pass = $('newPass').value.trim(); if (pass.length < 3) { say('Use at least 3 letters or numbers.', true); $('newPass').focus(); return; }
     $('newPass').blur(); make(pass);
   });
+  $('noPass').addEventListener('click', () => { $('newPass').blur(); make(''); });
   $('toMake').addEventListener('click', () => { drop(); $('willBe').textContent = board.name(); show('make'); say(); });
   for (const b of box.querySelectorAll('.home')) b.addEventListener('click', () => home());
   $('netShut').addEventListener('click', () => box.close());

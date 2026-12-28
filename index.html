@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pong Duels</title>
-<meta name="version" content="20261228-223629">
+<meta name="version" content="20261228-224542">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -75,15 +75,15 @@ dialog button,dialog button:hover,dialog button:active{font:inherit;color:#e3c6c
 .shut,.shut:hover,.shut:active{background:#200b0e}
 dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-height:560px) and (min-width:560px){dialog{max-width:680px;padding:18px 22px;border-radius:26px}dialog h2{font-size:26px}#sets{grid-template-columns:1fr 1fr;gap:22px;margin:14px 0}.seg button{min-height:44px;font-size:16px}dialog p{font-size:14px;margin-top:7px}.seg{margin-top:7px}.go,.go:hover,.go:active{min-height:48px}}
-/* Online panel. Sits at the top so the phone keyboard doesn't cover it */
-#net{margin:0 auto;max-width:600px}
+/* Online panel. Moves to the top while you type, so the phone keyboard doesn't cover it */
+#net{max-width:600px}#net.typing{margin:0 auto}
 #net [data-step]{margin-top:16px}#net [hidden]{display:none}
 #net label{display:block;margin-bottom:8px;font-size:18px}
 .ask{display:flex;gap:10px}
 .ask input{flex:1;min-width:0;height:52px;padding:0 18px;border:3px solid transparent;border-radius:18px;background:#200b0e;color:#fff;font:800 20px/1 Nunito,system-ui,sans-serif;-webkit-user-select:text;user-select:text;outline:0}
 .ask input:focus{border-color:#ee3b45}.ask input::placeholder{color:#b98f8c;opacity:1}
 .ask .go,.ask .go:hover,.ask .go:active{width:auto;min-height:52px;padding:0 26px;font-size:19px}
-#net .go:disabled{opacity:.55;cursor:default}
+#net #netMsg:empty{min-height:0;margin:0}#net .duo{display:flex;gap:10px}#net #noPass:disabled{opacity:.55}#rooms em{margin-left:auto;font-style:normal;font-size:15px;color:#cfa9a6}#rooms em+small{margin-left:6px}#net .go:disabled{opacity:.55;cursor:default}
 #net .alt,#net .alt:hover,#net .alt:active{min-height:46px;margin-top:12px;padding:0 20px;border-radius:23px;background:#200b0e;color:#fff;font-size:17px}
 #netMsg{min-height:1.3em;font-size:16px}#netMsg.bad{color:#ffb35c}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -91,7 +91,7 @@ dialog button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .pair b{display:block;color:#fff;font:400 26px/1.2 "Lilita One","Arial Black",sans-serif;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 #rooms{display:grid;gap:8px;margin-top:12px;max-height:min(46vh,340px);overflow-y:auto;overscroll-behavior:contain}
 #rooms button,#rooms button:hover,#rooms button:active{display:flex;align-items:center;gap:9px;width:100%;min-height:54px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:20px;text-align:left}
-#vs{margin:0 auto;max-width:480px}#vsL{display:grid;gap:8px;margin-top:14px}#vsL button,#vsL button:hover,#vsL button:active{display:flex;align-items:center;gap:9px;min-height:58px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:21px;text-align:left}#vsL i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
+#vs{max-width:480px}#vsL{display:grid;gap:8px;margin-top:14px}#vsL button,#vsL button:hover,#vsL button:active{display:flex;align-items:center;gap:9px;min-height:58px;padding:0 8px 0 18px;border-radius:18px;background:#200b0e;color:#fff;font-size:21px;text-align:left}#vsL i{margin-left:auto;padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
 img.badge{flex:none;display:block}#rooms small{margin-left:auto;font-size:18px;color:#ffd257;font-variant-numeric:tabular-nums}.crowd{color:#ffd257}.crowd:empty{display:none}#rooms i{padding:9px 18px;border-radius:14px;background:#ee3b45;font-style:normal;font-size:17px}
 #rooms button:disabled{color:#b98f8c;cursor:default}#rooms button:disabled i{background:none}
 #noRooms:empty{display:none}#net input[type=search]{appearance:none;-webkit-appearance:none}
@@ -286,11 +286,11 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
     <form id="fMake"><label for="newPass">Your room will be called <span id="willBe"></span>. Pick a password</label>
       <div class="ask"><input id="newPass" type="text" placeholder="Password" maxlength="20" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><button class="go" type="submit">Make room</button></div></form>
     <p>Only friends with the password can get in. Don't use one from a real account.</p>
-    <button class="alt home" type="button">Back</button>
+    <div class="duo"><button class="alt home" type="button">Back</button><button id="noPass" class="alt" type="button">No password</button></div>
   </div>
   <div data-step="host" hidden>
     <div class="pair"><div>Room name<b id="myName"></b></div><div>Password<b id="myPass"></b></div></div>
-    <p>Tell your friends the password and keep the game open. Up to 4 can play.</p>
+    <p><span id="tellPass"></span> Up to 4 can play.</p>
     <p class="crowd"></p>
     <button class="alt home" type="button">Close room</button>
   </div>
@@ -352,17 +352,17 @@ body.banned>:not(#banned){display:none!important}body.banned #banned{display:fle
   <button id="again" class="go" type="button">Play again</button>
   <button id="leave" type="button">Back to the basement</button>
 </dialog>
-<script src="match.js?v=20261228-223629"></script>
-<script src="keep.js?v=20261228-223629"></script>
-<script src="names.js?v=20261228-223629"></script>
-<script src="badges.js?v=20261228-223629"></script>
-<script src="board.js?v=20261228-223629"></script>
-<script src="sound.js?v=20261228-223629"></script>
-<script src="themes.js?v=20261228-223629"></script>
-<script src="paddles.js?v=20261228-223629"></script>
-<script src="online.js?v=20261228-223629"></script>
-<script src="voice.js?v=20261228-223629"></script>
-<script src="game.js?v=20261228-223629"></script>
-<script src="update.js?v=20261228-223629"></script>
+<script src="match.js?v=20261228-224542"></script>
+<script src="keep.js?v=20261228-224542"></script>
+<script src="names.js?v=20261228-224542"></script>
+<script src="badges.js?v=20261228-224542"></script>
+<script src="board.js?v=20261228-224542"></script>
+<script src="sound.js?v=20261228-224542"></script>
+<script src="themes.js?v=20261228-224542"></script>
+<script src="paddles.js?v=20261228-224542"></script>
+<script src="online.js?v=20261228-224542"></script>
+<script src="voice.js?v=20261228-224542"></script>
+<script src="game.js?v=20261228-224542"></script>
+<script src="update.js?v=20261228-224542"></script>
 </body>
 </html>
