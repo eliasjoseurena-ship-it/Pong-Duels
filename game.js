@@ -22,8 +22,8 @@ try {
 const REACH = .4, BACK = .18;                // looking down: how far your legs reach forward and how far behind your eyes your body is, so your shirt doesn't hide them
 let room = 1;                               // 1: free floor ahead. Lower: up against something, so the feet pull in instead of going through it
 // The stands behind the left wall, open while you're in an online room. Two rows, level with the match table. SEATS: x, floor height, z
-const STANDS = { z0: TABLE.z - 2.4, z1: L / 2, rows: [[-W / 2 - .5, .18], [-W / 2 - 1.32, .48]] };
-const SEATS = STANDS.rows.flatMap(([x, y]) => [-1, 1].map(i => ({ x, y, z: TABLE.z + i * .62 })));
+const STANDS = { z0: TABLE.z - 1.5, z1: TABLE.z + 1.5, rows: [[-W / 2 - .5, .18], [-W / 2 - 1.32, .48]] };
+const SEATS = STANDS.rows.flatMap(([x, y]) => [-1, 1].map(i => ({ x, y, z: TABLE.z + i * .75 })));
 let seat = -1, settled = false;             // seat: where you're sitting, -1 when you're up. settled: the walk keys were let go since you sat down
 const SPAWN = { x: 0.1, z: 4.15, yaw: 0, pitch: -0.14 };   // between the two tables
 const me = { ...SPAWN };
@@ -116,17 +116,18 @@ function build() {
   box(W + 2 * T, T, L + 2 * T, ceil, 0, H + T / 2, 0, false);
   box(W, H, T, wall, 0, H / 2, -L / 2 - T / 2, false);
   box(W, H, T, wall, 0, H / 2, L / 2 + T / 2, false);
-  // The left wall is in two parts: the one next to the match table opens up to the stands
+  // The part of the left wall next to the match table opens up to the stands
   const { z0, z1 } = STANDS, midZ = (z0 + z1) / 2, wideZ = z1 - z0, pillows = std({ color: THEMES[0].bulb }), shut = new THREE.Group(), stands = new THREE.Group(); scene.add(shut, stands); stands.visible = false;
-  box(T, H, z0 + L / 2, wall, -W / 2 - T / 2, H / 2, (z0 - L / 2) / 2, false); shut.add(box(T, H, wideZ, wall, -W / 2 - T / 2, H / 2, midZ, false));
+  for (const [a, b] of [[-L / 2, z0], [z1, L / 2]]) stands.add(box(T, H, b - a, wall, -W / 2 - T / 2, H / 2, (a + b) / 2, false));
+  shut.add(box(T, H, L, wall, -W / 2 - T / 2, H / 2, 0, false));
   box(T, H, L, wall, W / 2 + T / 2, H / 2, 0, false);
   box(SOFFIT_W, H - SOFFIT_H, L, ceil, -W / 2 + SOFFIT_W / 2, (H + SOFFIT_H) / 2, 0);
   const bh = .11, bt = .018;
   for (const s of [-1, 1]) {
     box(W, bh, bt, trim, 0, bh / 2, s * (L / 2 - bt / 2), false);
   }
-  box(bt, bh, L, trim, W / 2 - bt / 2, bh / 2, 0, false); box(bt, bh, z0 + L / 2, trim, -W / 2 + bt / 2, bh / 2, (z0 - L / 2) / 2, false);
-  shut.add(box(bt, bh, wideZ, trim, -W / 2 + bt / 2, bh / 2, midZ, false));
+  box(bt, bh, L, trim, W / 2 - bt / 2, bh / 2, 0, false); for (const [a, b] of [[-L / 2, z0], [z1, L / 2]]) stands.add(box(bt, bh, b - a, trim, -W / 2 + bt / 2, bh / 2, (a + b) / 2, false));
+  shut.add(box(bt, bh, L, trim, -W / 2 + bt / 2, bh / 2, 0, false));
   // Outlets and the ceiling vent
   const dark = std({ color: '#4b4845' });
   const outlet = (x, z, ry) => {
@@ -212,8 +213,8 @@ function build() {
   {
     const deep = 1.75, x0 = -W / 2, xm = x0 - deep / 2, own = (...a) => { const m = box(...a); stands.add(m); return m; };
     own(T, H, wideZ + 2 * T, wall, x0 - deep - T / 2, H / 2, midZ, false);
-    for (const z of [z0 - T / 2, z1 + T / 2]) own(deep, H, T, wall, xm, H / 2, z, false);
-    own(deep, T, wideZ, ceil, xm, H + T / 2, midZ, false); own(.07, SOFFIT_H, .09, trim, x0 - .02, SOFFIT_H / 2, z0 + .03, false);
+    for (const z of [z0 - T / 2, z1 + T / 2]) own(deep - .02, H, T, wall, xm - .01, H / 2, z, false);
+    own(deep, T, wideZ, ceil, xm, H + T / 2, midZ, false); for (const z of [z0 - .02, z1 + .02]) own(.07, SOFFIT_H, .09, trim, x0 - .02, SOFFIT_H / 2, z, false);
     const step = std({ color: '#5a3a26' }), [[, low], [, high]] = STANDS.rows, edge = x0 - .86;
     own(deep, low, wideZ, step, xm, low / 2, midZ); own(deep - .86, high - low, wideZ, step, (edge + x0 - deep) / 2, (low + high) / 2, midZ);
     for (const [x, y] of [[x0, low], [edge, high]]) { own(.03, .02, wideZ, trim, x - .015, y - .005, midZ, false); own(.012, .018, wideZ, lit, x + .002, y - .045, midZ, false); }      // lit edges, in the theme's color
@@ -224,10 +225,10 @@ function build() {
     };
     const pillow = (w, h, d) => {               // a ball pulled out into four soft corners
       const g = new THREE.SphereGeometry(1, 40, 24), p = g.attributes.position, out = (v, e) => Math.sign(v) * Math.abs(v) ** e;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = Math.hypot(x, z) || 1, a = out(x / m, .55), b = out(z / m, .55), wide = Math.min(1, m) ** .6; p.setXYZ(i, a * wide * w / 2, out(y, .8) * h / 2, b * wide * d / 2); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = Math.hypot(x, z) || 1, a = out(x / m, .5), b = out(z / m, .34), wide = Math.min(1, m) ** .6; p.setXYZ(i, a * wide * w / 2, out(y, .8) * h / 2, b * wide * d / 2); }
       g.computeVertexNormals(); return g;
     };
-    const flat = pillow(.54, .24, .6), tall = pillow(.52, .2, .58); tall.applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 + .1));
+    const flat = pillow(.56, .24, 1.49), tall = pillow(.52, .2, 1.46); tall.applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 + .1));
     many(flat, pillows, 0, .11); many(flat, pillows, .01, .295); many(tall, pillows, -.29, .6);
   }
 
@@ -436,7 +437,7 @@ function build() {
   buildTable(TABLE.x); buildTable(ONLINE_X);
   const tables = [['Bot', TABLE.x], ['Online', ONLINE_X]].map(([name, x]) => ({ name, area: [x - TW / 2, x + TW / 2, TZ - TL / 2, TZ + TL / 2] }));
   tables.push({ name: 'Customize', area: [W / 2 - .34, W / 2, RACK_Z - .75, RACK_Z + .75] });
-  tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] }, { name: 'Sit', area: [-W / 2 - .3, -W / 2, z0 + .4, z1 - .4], off: true });        // the TV, reachable from the rug
+  tables.push({ name: 'Themes', area: [tvX - 1.05, tvX + 1.05, back, back + 1.1] }, { name: 'Sit', area: [-W / 2 - .3, -W / 2, z0 + .2, z1 - .2], off: true });        // the TV, reachable from the rug
 
   /* ----- names floating over the nets, in the menu's lettering ----- */
   const makeSign = (text, x0, z0 = TZ, px = 290) => {
