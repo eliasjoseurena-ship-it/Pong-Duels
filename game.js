@@ -1613,8 +1613,8 @@ function payOut(n) { wallet.add(n); showCoins(); $('overCoins').innerHTML = `${C
 let shown = 0;                                 // the paddle you're looking at in the shop
 function showShop(note = '') {
   const p = PADDLES[shown], own = wallet.owns(shown), on = style.paddle === shown; showCoins();
-  $('shelf').replaceChildren(...PADDLES.map((q, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === shown); b.style.setProperty('--c', q.front); b.textContent = q.name;
+  $('shelf').replaceChildren(...SHELF.map(i => {
+    const q = PADDLES[i], b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === shown); b.style.setProperty('--c', q.front); b.textContent = q.name;
     b.classList.toggle('locked', !wallet.owns(i)); b.addEventListener('click', () => { shown = i; showShop(); }); return b;
   }));
   $('padName').textContent = p.name; if (p.perk) { const s = document.createElement('small'); s.textContent = p.perk.says; $('padName').append(s); }

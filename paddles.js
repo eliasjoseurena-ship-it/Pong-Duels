@@ -71,5 +71,9 @@ const wallet = (() => {
   };
   return api;
 })();
-// What a finished match pays. level: Easy, Normal, Hard, Extreme, Impossible, or null for a match against a friend. goal: 5, 10 or 15 points
+// The order on the shop's shelf, worst to best: how many points each paddle won with both abilities in thousands of simulated rallies.
+// The list above keeps its order, because saved picks and friends' phones go by the position in it
+const SHELF = ['classic', 'titan', 'frost', 'bolt', 'blaze', 'galaxy', 'viper', 'phantom', 'champion'].map(id => PADDLES.findIndex(p => p.id === id));
+PADDLES.forEach((p, i) => { if (!SHELF.includes(i)) SHELF.push(i); });      // a new one that isn't ranked yet
+// What a finished match pays. level: Easy, Normal, Hard, Extreme, Impossible, or null for a match against a friend. goal: how many points it went to
 const matchCoins = (points, won, level, goal) => points + (won ? level === null ? 20 : Math.round([5, 10, 20, 30, 40][level] * (goal + 5) / 10) : 0);
