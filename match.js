@@ -18,15 +18,16 @@ const LEVELS = [
   { name: 'Impossible', perfect: true, speed: 9, react: .05, noise: 0, err: 0, t: .24, spin: 4, wide: .72, reach: .155 }
 ];
 // How often a special shot tricks the bot: Easy, Normal, Hard, Extreme, Impossible
-const FOOLED = [.75, .6, .45, .38, 0], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet'];
+const FOOLED = [.75, .6, .45, .38, 0], SPECIAL = ['backhand', 'smash', 'skid', 'curve', 'hop', 'giant', 'ghost', 'magnet', 'zigzag'];
 // The first to reach `target` points wins
-function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Math.random, remote = null }) {
+function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Math.random, remote = null, size = 1 }) {      // size: how big your paddle is, 1 is normal
   const L = LEVELS[level], T = TABLE, G = 9.8, R = .024, STEP = 1 / 200;
   const PZ = T.z + T.l / 2 + .15, BZ = T.z - T.l / 2 - .15;       // where each paddle meets the ball
   const REACH = L.reach, BOT_REACH = .11;
   const lim = (v, a, b) => Math.max(a, Math.min(b, v));
-  const ball = { x: T.x, y: 1, z: PZ, vx: 0, vy: 0, vz: 0, ax: 0, kick: 0, boost: 1, ghost: false, g: 1 };      // ax: bends in the air. g: times normal gravity, until the bounce. kick, boost: sideways and forward push at the bounce
-  const plain = () => Object.assign(ball, { ax: 0, kick: 0, boost: 1, ghost: false, g: 1 });
+  const ball = { x: T.x, y: 1, z: PZ, vx: 0, vy: 0, vz: 0, ax: 0, kick: 0, boost: 1, ghost: false, g: 1, zig: 0, zt: 0 };      // zig: how fast it darts from side to side, zt: for how long it has. ax: bends in the air. g: times normal gravity, until the bounce. kick, boost: sideways and forward push at the bounce
+  const plain = () => Object.assign(ball, { ax: 0, kick: 0, boost: 1, ghost: false, g: 1, zig: 0, zt: 0 });
+  const ZIG = .15, dart = (zig, t) => zig && (Math.floor(t / ZIG + .5) % 2 ? -zig : zig);      // sideways speed, turning around every ZIG seconds
   const m = {
     you, bot, target, level, phase: 'ready', wait: 1.4, server: 'you', ball, PZ, BZ, R,
     aim: T.x, px: T.x, py: 1, pvx: 0, power: 0, bx: T.x, by: 1, step, serve, receive, remote, rtt: .08, quiet: 0,
@@ -35,10 +36,10 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   let last = null, bounces = 0, tossed = false, goal = T.x, react = 0, plan = T.x, over = 0;
   let passed = false, rate = 1, hits = 0, beat = 0;       // online only
   const tame = (v, a) => Number.isFinite(v) ? lim(v, -a, a) : 0;
-  const flip = b => ({ x: 2 * T.x - b.x, y: b.y, z: 2 * T.z - b.z, vx: -b.vx, vy: b.vy, vz: -b.vz, ax: -tame(b.ax, 7), kick: -tame(b.kick, 2.5), boost: 1 + Math.max(0, tame(b.boost - 1, 1)), ghost: b.ghost === true });
+  const flip = b => ({ x: 2 * T.x - b.x, y: b.y, z: 2 * T.z - b.z, vx: -b.vx, vy: b.vy, vz: -b.vz, ax: -tame(b.ax, 7), kick: -tame(b.kick, 2.5), boost: 1 + Math.max(0, tame(b.boost - 1, 1)), ghost: b.ghost === true, zig: -tame(b.zig || 0, 3), zt: 0 });
   const send = (k, o = {}) => remote?.send({ k, ...o });
   // From the 16th hit of an online rally the paddle has to be closer and closer to the ball, so no rally lasts forever
-  const wide = () => m.armed === 'giant' ? 1.9 : 1, reach = () => wide() * (remote ? REACH * Math.max(.2, 1 - .02 * Math.max(0, hits - 16)) : REACH);
+  const wide = () => size * (m.armed === 'giant' ? 1.9 : 1), reach = () => wide() * (remote ? REACH * Math.max(.2, 1 - .02 * Math.max(0, hits - 16)) : REACH);
   const judge = () => !remote || (last === 'bot' && !tossed);
   // The answer to your shot takes a round trip to arrive, so your outgoing ball flies a touch slower to hide the wait
   function away() { passed = false; const t = (BZ - ball.z) / ball.vz; rate = t > 0 ? t / (t + m.rtt) : 1; }
@@ -55,8 +56,8 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   }
   // Where a bending or hopping ball ends up, by flying a copy of it
   function lands(z) {
-    let { x, y, z: bz, vx, vy, vz } = ball, up = bounces === 0; const dir = Math.sign(vz);
-    for (let i = 0; i < 500 && (z - bz) * dir > 0; i++) { vy -= G * STEP; vx += ball.ax * STEP; x += vx * STEP; y += vy * STEP; bz += vz * STEP; if (up && vy < 0 && y < T.h + R) { up = false; y = T.h + R; vy *= -.82; vx += ball.kick; vz *= ball.boost; } }
+    let { x, y, z: bz, vx, vy, vz, zt } = ball, up = bounces === 0; const dir = Math.sign(vz);
+    for (let i = 0; i < 500 && (z - bz) * dir > 0; i++) { vy -= G * STEP; vx += ball.ax * STEP; zt += STEP; x += (vx + dart(ball.zig, zt)) * STEP; y += vy * STEP; bz += vz * STEP; if (up && vy < 0 && y < T.h + R) { up = false; y = T.h + R; vy *= -.82; vx += ball.kick; vz *= ball.boost; } }
     return x;
   }
   const xAt = z => ball.x + ball.vx / ball.vz * (z - ball.z);
@@ -64,7 +65,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
   function botReads() {
     if (L.perfect) { react = L.react; return; }      // follows the ball itself, see tick
     const trick = m.shot && m.shot !== 'giant' && m.shot !== 'magnet' && rng() < FOOLED[level];
-    react = L.react * (trick ? level >= 2 || m.shot === 'skid' ? 3 : 1.6 : 1); plan = lim((trick ? m.shot === 'ghost' ? xAt(BZ) + (rng() < .5 ? -.35 : .35) : xAt(BZ) : lands(BZ)) + (rng() - .5) * 2 * L.noise, T.x - 1.15, T.x + 1.15);
+    react = L.react * (trick ? level >= 2 || m.shot === 'skid' ? 3 : 1.6 : 1); plan = lim((trick ? m.shot === 'ghost' || m.shot === 'zigzag' ? xAt(BZ) + (rng() < .5 ? -.35 : .35) : xAt(BZ) : lands(BZ)) + (rng() - .5) * 2 * L.noise, T.x - 1.15, T.x + 1.15);
   }
   function struck(who, s = null) { m.shot = s; last = who; bounces = 0; on('hit', who, s); if (remote) { hits++; away(); send('hit', { b: { ...ball }, s }); } else if (who === 'you') botReads(); }
 
@@ -80,9 +81,10 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     if (s === 'skid') { tx = tx * .6 + away * .25; t = Math.min(t, .6); ball.boost = 2; }
     if (s === 'curve') { tx = away * .1; ball.ax = away * 5; t = Math.min(t, .62); }
     if (s === 'hop') { tx = away * .05; ball.kick = away * 1.9; t = Math.min(t, .62); }
+    if (s === 'zigzag') { tx = away * .22; ball.zig = away * 2.5; t = Math.min(t, .6); }
     if (s === 'ghost') ball.ghost = true;
     launch(T.x + tx, tz, t);
-    for (let i = 0; i < 8 && Math.abs(lands(BZ) - T.x) > .95; i++) { ball.ax *= .8; ball.kick *= .8; tx *= .85; launch(T.x + tx, tz, t); }      // always possible to return
+    for (let i = 0; i < 8 && Math.abs(lands(BZ) - T.x) > .95; i++) { ball.ax *= .8; ball.kick *= .8; ball.zig *= .8; tx *= .85; launch(T.x + tx, tz, t); }      // always possible to return
     struck('you', s);
   }
   function botHit() {
@@ -151,7 +153,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     // Your shot has reached your friend: hold it there until their phone says hit or miss
     if (remote && m.phase === 'rally' && last === 'you' && !tossed) { if (!passed && ball.z <= BZ && ball.vz < 0) return; dt *= rate; }
     const oz = ball.z, oy = ball.y;
-    ball.vy -= G * ball.g * dt; ball.vx += ball.ax * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+    ball.vy -= G * ball.g * dt; ball.vx += ball.ax * dt; ball.zt += dt; ball.x += (ball.vx + (m.phase === 'rally' ? dart(ball.zig, ball.zt) : 0)) * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
     const rally = m.phase === 'rally', dx = Math.abs(ball.x - T.x), dz = Math.abs(ball.z - T.z);
     // Net
     if ((oz - T.z) * (ball.z - T.z) < 0 && ball.y > T.h - .05 && ball.y < T.h + T.net + R * .4 && dx < T.w / 2 + .15) {
@@ -202,7 +204,7 @@ function createMatch({ target, level, you = 0, bot = 0, on = () => {}, rng = Mat
     if (remote) {
       m.quiet += dt; m.bx += (goal - m.bx) * (1 - Math.exp(-18 * dt));
       if ((beat -= dt) <= 0) { beat = 1; send('q', { s: clock }); }
-    } else if (m.phase === 'rally' && last === 'you' && !tossed) { if ((react -= dt) <= 0) goal = L.perfect ? lim(bounces ? xAt(BZ) : lands(BZ), T.x - 1.6, T.x + 1.6) : plan; }
+    } else if (m.phase === 'rally' && last === 'you' && !tossed) { if ((react -= dt) <= 0) goal = L.perfect ? lim(bounces && !ball.zig ? xAt(BZ) : lands(BZ), T.x - 1.6, T.x + 1.6) : plan; }
     else if (m.phase === 'rally' && last === 'bot') goal = T.x + (m.bx - T.x) * .3;
     if (!remote) m.bx += lim(goal - m.bx, -L.speed * dt, L.speed * dt);
     const theirs = m.phase === 'rally' && last === 'you' && bounces === 1;

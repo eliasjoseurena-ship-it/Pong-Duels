@@ -1129,7 +1129,7 @@ function call(text, ms = 1100) { $('call').textContent = text; $('call').classLi
 const DUO_GOAL = 5;
 function startMatch(from, remote = null) {
   const level = remote ? 1 : choice.level, target = remote ? DUO_GOAL : GOALS[choice.goal];
-  match = createMatch({
+  match = createMatch({ size: perk().size,
     target, level, you: from?.you, bot: from?.bot, remote,
     on(type, who, why) {
       const b = match?.ball;
@@ -1207,9 +1207,9 @@ function duel(dt, now) {
   c.position.set(TABLE.x + camX, 1.5, 4.3); c.rotation.set(-.27, 0, 0); c.updateMatrixWorld();
   // The paddle is drawn meeting the ball, even when you catch it with the edge
   const near = m.ball.vz > 0 && m.phase === 'rally' ? Math.max(0, 1 - Math.abs(m.ball.z - m.PZ) / .5) : 0;
-  const px = m.px + Math.max(-.12, Math.min(.12, m.ball.x - m.px)) * (Math.abs(m.ball.x - m.px) < LEVELS[m.level].reach * (m.armed === 'giant' ? 1.9 : 1) ? near : 0);
+  const px = m.px + Math.max(-.12, Math.min(.12, m.ball.x - m.px)) * (Math.abs(m.ball.x - m.px) < LEVELS[m.level].reach * perk().size * (m.armed === 'giant' ? 1.9 : 1) ? near : 0);
   swing *= Math.exp(-7 * dt); botSwing *= Math.exp(-7 * dt);
-  big += ((m.armed === 'giant' ? 1.7 : 1) - big) * (1 - Math.exp(-12 * dt)); p.scale.setScalar(big);
+  big += ((m.armed === 'giant' ? 1.7 : 1) * (1 + (perk().size - 1) * .6) - big) * (1 - Math.exp(-12 * dt)); p.scale.setScalar(big);
   p.rotation.set(.27 - swing * .5, -.1, Math.max(-.5, Math.min(.5, .25 - (m.px - TABLE.x) * .35 - m.pvx * .06)));
   tmp.set(0, .118 * big, 0).applyEuler(p.rotation);
   const w = new THREE.Vector3(px, m.py, m.PZ + .02 - swing * .12); c.worldToLocal(w); p.position.copy(w).sub(tmp);
@@ -1437,7 +1437,7 @@ function showShop(note = '') {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === shown); b.style.setProperty('--c', q.front); b.textContent = q.name;
     b.classList.toggle('locked', !wallet.owns(i)); b.addEventListener('click', () => { shown = i; showShop(); }); return b;
   }));
-  $('padName').textContent = p.name;
+  $('padName').textContent = p.name; if (p.perk) { const s = document.createElement('small'); s.textContent = p.perk.says; $('padName').append(s); }
   const g = $('padGet'); g.innerHTML = on ? 'Using' : own ? 'Use' : `Unlock ${COIN}${p.price}`; g.disabled = on; g.classList.toggle('poor', !own && wallet.coins() < p.price);
   $('padSkills').replaceChildren(...p.has.map(a => {
     const s = ABILITIES[a], knows = wallet.knows(shown, a), row = document.createElement('div'), text = document.createElement('p'), b = document.createElement('button');
@@ -1445,7 +1445,7 @@ function showShop(note = '') {
     b.setAttribute('aria-label', knows ? `${s.name} unlocked` : `Unlock ${s.name} for ${s.price} coins`);
     b.addEventListener('click', () => { if (wallet.learn(shown, a)) bought(`${s.name} unlocked!`); else short(s.price); }); row.append(text, b); return row;
   }));
-  $('padSays').textContent = note || (own ? 'Win matches to earn coins' : 'Unlock the paddle first, then its abilities');
+  $('padSays').classList.toggle('quiet', !note); $('padSays').textContent = note || (own ? 'Win matches to earn coins' : 'Unlock the paddle first, then its abilities');
 }
 const short = price => showShop(`You need ${price - wallet.coins()} more ${price - wallet.coins() === 1 ? 'coin' : 'coins'}. Play matches to earn them!`);
 function bought(note) { sound.play('hit'); showShop(note); }
@@ -1461,11 +1461,12 @@ $('shop').addEventListener('close', () => { document.body.classList.remove('dres
 if (wallet.isNew()) wallet.add(10 * (rec.w + rec.online));
 showCoins();
 
+const perk = () => ({ warm: WARM_UP, recharge: RECHARGE, size: 1, ...PADDLES[style.paddle].perk });
 let skills = [];                               // this match's abilities: { id, left, need, b }. left: hits until it's ready
 function setSkills() {
   skills = PADDLES[style.paddle].has.filter(a => wallet.knows(style.paddle, a)).map((id, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span>${ABILITIES[id].name}</span><i></i>`; if (!touch) b.dataset.key = 'QE'[i];
-    const s = { id, left: WARM_UP, need: WARM_UP, b };
+    const s = { id, left: perk().warm, need: perk().warm, b };
     b.addEventListener('pointerdown', e => { e.preventDefault(); useSkill(s); }); b.addEventListener('click', e => { if (!e.detail) useSkill(s); }); return s;
   });
   $('skills').replaceChildren(...skills.map(s => s.b)); paintSkills();
@@ -1475,7 +1476,7 @@ function useSkill(s) {
   match.armed = match.armed === s.id ? null : s.id; paintSkills();      // tap again to take it back
 }
 function charge(used) {
-  for (const s of skills) if (s.id === used) s.left = s.need = RECHARGE; else if (s.left) s.left--;
+  for (const s of skills) if (s.id === used) s.left = s.need = perk().recharge; else if (s.left) s.left--;
   paintSkills();
 }
 function paintSkills() {
